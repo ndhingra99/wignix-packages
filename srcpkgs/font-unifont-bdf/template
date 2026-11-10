@@ -1,0 +1,17 @@
+# Template file for 'font-unifont-bdf'
+pkgname=font-unifont-bdf
+version=18.0.01
+revision=1
+create_wrksrc=yes
+depends="font-util"
+short_desc="GNU Unifont Glyphs"
+maintainer="Orphaned <orphan@voidlinux.org>"
+license="GPL-2.0-or-later"
+homepage="http://unifoundry.com/unifont/index.html"
+distfiles="http://unifoundry.com/pub/unifont/unifont-${version}/font-builds/unifont-${version}.bdf.gz"
+checksum=2989e0211030d8219fd931aba599fc95c86bc327ce1423848ef949783b208257
+font_dirs=/usr/share/fonts/misc
+
+do_install() {
+	vinstall unifont-${version}.bdf 644 usr/share/fonts/misc unifont.bdf
+}

@@ -1,0 +1,252 @@
+# Template file for 'firefox-i18n'
+pkgname=firefox-i18n
+version=159.0.1
+revision=1
+metapackage=yes
+short_desc="Firefox language packs"
+maintainer="Orphaned <orphan@voidlinux.org>"
+license="MPL-2.0"
+homepage="https://www.mozilla.org/firefox/"
+
+create_wrksrc=yes
+
+do_extract() {
+	:
+}
+
+_languages=(
+	'ach         "Acholi"'
+	'af          "Afrikaans"'
+	'an          "Aragonese"'
+	'ar          "Arabic"'
+	'ast         "Asturian"'
+	'az          "Azerbaijani"'
+	'be          "Belarusian"'
+	'bg          "Bulgarian"'
+	'bn          "Bengali"'
+	'br          "Breton"'
+	'bs          "Bosnian"'
+	'ca          "Catalan"'
+	'ca-valencia "Catalan (Valencian)"'
+	'cak         "Kaqchikel"'
+	'cs          "Czech"'
+	'cy          "Welsh"'
+	'da          "Danish"'
+	'de          "German"'
+	'dsb         "Lower Sorbian"'
+	'el          "Greek"'
+	'en-CA       "English (Canada)"'
+	'en-GB       "English (British)"'
+	'en-US       "English (US)"'
+	'eo          "Esperanto"'
+	'es-AR       "Spanish (Argentina)"'
+	'es-CL       "Spanish (Chile)"'
+	'es-ES       "Spanish (Spain)"'
+	'es-MX       "Spanish (Mexico)"'
+	'et          "Estonian"'
+	'eu          "Basque"'
+	'fa          "Persian"'
+	'ff          "Fulah"'
+	'fi          "Finnish"'
+	'fr          "French"'
+	'fur         "Friulian"'
+	'fy-NL       "Frisian"'
+	'ga-IE       "Irish"'
+	'gd          "Gaelic (Scotland)"'
+	'gl          "Galician"'
+	'gn          "Guarani"'
+	'gu-IN       "Gujarati (India)"'
+	'he          "Hebrew"'
+	'hi-IN       "Hindi (India)"'
+	'hr          "Croatian"'
+	'hsb         "Upper Sorbian"'
+	'hu          "Hungarian"'
+	'hy-AM       "Armenian"'
+	'ia          "Interlingua"'
+	'id          "Indonesian"'
+	'is          "Icelandic"'
+	'it          "Italian"'
+	'ja          "Japanese"'
+	'ka          "Georgian"'
+	'kab         "Kabyle"'
+	'kk          "Kazakh"'
+	'km          "Khmer"'
+	'kn          "Kannada"'
+	'ko          "Korean"'
+	'lij         "Ligurian"'
+	'lt          "Lithuanian"'
+	'lv          "Latvian"'
+	'mk          "Macedonian"'
+	'mr          "Marathi"'
+	'ms          "Malay"'
+	'my          "Burmese"'
+	'nb-NO       "Norwegian (Bokmål)"'
+	'ne-NP       "Nepali"'
+	'nl          "Dutch"'
+	'nn-NO       "Norwegian (Nynorsk)"'
+	'oc          "Occitan"'
+	'pa-IN       "Punjabi"'
+	'pl          "Polish"'
+	'pt-BR       "Portuguese (Brazilian)"'
+	'pt-PT       "Portuguese (Portugal)"'
+	'rm          "Romansh"'
+	'ro          "Romanian"'
+	'ru          "Russian"'
+	'sat         "Santali"'
+	'sc          "Sardinian"'
+	'sco         "Scots"'
+	'si          "Sinhala"'
+	'sk          "Slovak"'
+	'skr         "Saraiki"'
+	'sl          "Slovenian"'
+	'son         "Songhai"'
+	'sq          "Albanian"'
+	'sr          "Serbian"'
+	'sv-SE       "Swedish"'
+	'szl         "Silesian"'
+	'ta          "Tamil"'
+	'te          "Telugu"'
+	'tg          "Tajik"'
+	'th          "Thai"'
+	'tl          "Tagalog"'
+	'tr          "Turkish"'
+	'trs         "Triqui"'
+	'uk          "Ukrainian"'
+	'ur          "Urdu"'
+	'uz          "Uzbek"'
+	'vi          "Vietnamese"'
+	'xh          "Xhosa"'
+	'zh-CN       "Chinese (Simplified)"'
+	'zh-TW       "Chinese (Traditional)"'
+)
+
+# XXX: Remove makedeps later, just for build ordering on the build servers
+makedepends="firefox"
+depends="firefox>=${version}"
+
+for _lang in "${_languages[@]}"; do
+	_locale=${_lang%% *}
+	_pkgname=firefox-i18n-${_locale}
+
+	depends+=" ${_pkgname}>=${version}"
+	distfiles+=" ${MOZILLA_SITE}/firefox/releases/${version}/linux-x86_64/xpi/${_locale}.xpi"
+
+	eval "${_pkgname}_package() {
+		_pkgtmpl $_lang
+	}"
+done
+
+_pkgtmpl() {
+	_lang="$1"
+	depends="firefox>=${version}"
+	conflicts="firefox-esr-i18n-${_lang}>=0"
+	short_desc="Firefox $2 language pack"
+	pkg_install() {
+		vinstall ${XBPS_SRCDISTDIR}/${sourcepkg}-${version}/${_lang}.xpi 644 \
+			usr/lib/firefox/browser/extensions langpack-${_lang}@firefox.mozilla.org.xpi
+	}
+}
+
+checksum="1d0a9d02e0ea4558b26e2c91aa5dd4bf1f53926234156677783e50942e6d7e66
+ b6cd9f1fe14e8d1fb4ed5659f6a8a309f10b33bd8251036ff15a910780f9963a
+ 3a14ba970798f8288e968504a1594d9178f379c9edc430ff01d8bb179797515b
+ 3b5d819d581c56a422c8525f207cb00e622e10ea2fca0c97a58dfeae071c26c8
+ efb41bca4183a2d80d0da6aa5b99bdce28681441eb1251f2dc30b27f51d3ccc1
+ 41b8065eae60414d64dbe10171b55c2d7392f2ccdc5ba0e5a87dc7b2479f688f
+ 07595f8d37f988c62a386d52e19eaa779f2b25d15472555811b7ac6db84cdedd
+ 0ab9c7e36ec25b1e3781e6f5c5be0e48ce905e9226daa6b7261f88bdde2c7b23
+ 1bacf39bb361f2abf2815643745852dd28ca999080795bd052520aee68c9dad8
+ 83345c589dafed569e98eb6a67c20bb18fb47920144eec1d021e2434d03302f4
+ 866b64606cfb91710a750c2b3d070e520f9a8e1d8833f4310665d1bdf0f2c193
+ 952acc36d2d4fd23418d098fdc58a5a27a68ab94e7c7a6decdc664106537dab5
+ 6952e6da5ef63d1449c3a5c505d10d9799619145e8681f999a9844f211529ad5
+ 7915776964c563e805885d184b577ebac4257532c34e2c017fe93ef66d24f3e9
+ 9650f3a6fb328ce46427eb13992d7373196d40bc7dce39efd8557c2a172526c6
+ 66bd425afe10607bfff7120ce5649fb902356ea1f903cba0b7d750a21161d5d7
+ 8bddcef9cedb29039fb9a6838213a2d572cfd0fa4d40dd0c31be2bb8fb5152ec
+ 11b8d29cf69a774d6008a0d2818e663e6e415dcb4e021b15a0e85a507c5be924
+ 85341720aa0d3b1d326f0169a61e952078f78d62cb099d2b341df3d7b0dac6f0
+ dbd9a4e764d593365f79db275c9e7cec69db714bed0b67d09acff71314a2fd1a
+ f463c3dde5308e5b530ec0df24135bf4ff0bb56e0e01429bb3e403fad17ad10b
+ 75264bd6eec82e1df520e648c93a8b82531b47a335e5efcd363015753b726f70
+ 139021e3d095c84c87f2842647e14093ed87eada9d6c349ed0c5f1b5032ba9dd
+ ba5a8a5d27a25a6cc05997ce444006c0577a1bf7e3207fca084180c563f21202
+ 35abcd130ec61f31bef1ef62bfb1ce5adfe728e029ef2026ab54534dccb0d1e4
+ 01b8cc259e3c618c9889d8556b6086249b39b7893bc6326a22093c426079f240
+ b11a78585f4c2b9b0eda95eac4bb6d0da5e4a570de39c7d9e7d35d8947adde30
+ 8ce4941e87a545699c8000f65c8a9e2b3614f61dce4d3a44b41b6f1845880b96
+ 774348bd187bd708ac5f95134c7af92c276b42b2c2895a08245780d60dba515a
+ 8279303f2e5bde2fa9dddbe54082b262dde3fd8e33976f3ee77ce0c18ec03e4c
+ 1a5d47f3df444c2ae2aa842dcc2ae64ef27529ef76463a02e6a68391176034f0
+ 27827ef0a9a38d113e9ad1aa6c5902af76c093fe06a79e6b1d72e3bdf28dd989
+ 7bfa17151a08d1e22ed65f69477b7cb984c908de2e6ab757721b857132a6b846
+ 7781589cab32707cbb70e30e5df289658b15a1d36227c26c2d4170b20a999f8c
+ 91ba4bcd9faaf7d9da1eb7d0521ef6001ca6bebe311f9a72760c93e76139a989
+ ae6f0cc90c756daaca12b3559cb5c0e3c737f4a66b51d1494fa11775f665e641
+ 9b517e6c47095078ec2e43c2e5c55f6b78b7a8422bc9740af370e94f7875d4bf
+ 3b9f76bd75c5daa349904f5d7a17fc1e2ce953923bddd0873963ab3919599174
+ 8ac9aa939cd4c77f996ced2c4b3949cecedf7595ac653d1056f1971d69900ec9
+ 0e0ba4159a93e40c129315d16bae26f8682254be01875384f205f5daa1fc4964
+ 226c2c0a114caa81c75c62127e20da255973631368c3c1aaacc85bf11c0c307e
+ 9ea25d54e13eb0a3a329c5e7e9acdc1ced2d5a34eb837409a480f9a9a3958290
+ 421401d6b60d2d6487cf828376add28c897e1ae151065556f31aa51fb59d321e
+ fa19b3fa9f584ef90f3102bef514bc69d7e46b46d7cfabc71902e14bc0ec8d2a
+ 76304b047627402c7fab74c570d8fd1b1a8134fe6219278bb892a17c845f96e2
+ 4119edfca97473e2db6f7978fd295663bc214d9c9ecffab90deec3048b704922
+ 7350419af1fbccbf5bb09e1fcb4f446522718e44762da558b9cc0d3c3ad154c8
+ ec795606ab47fc3921cf3c7962c9f964d7b26954cf7af2d02a988e4770d57a38
+ 26418653b9a1111b66fef0eb102f25f219af2d0af766be6cbdac3cc1ea39b43e
+ 12c265c8bce584ee20601fb83353959f4c7d11a1effb6d3ad1305be72e995a08
+ 1eeaef62bcd18e94bba67452363b4ab74a9e5fb1165cf3cb016b877112711ceb
+ b1fb2b5c13feb17d89f59824e6567dbfe50d154ca5868a27bb58c580417b8592
+ 0b8c8de7cb7fcfed8a2c844d4ffde5ec78256d33c4be01dde83b0bfc96b6f7ff
+ cff49fd36cf824e070375febb3f7521cdb28dae345500a7c2290e689abfd12c7
+ 1c92e29625ad7f8dcc6bfe1a380e008ee54af8a23295f6b406518476d23fe2cd
+ 013dcec6dada3e4a0fb7cb8bf33f37e343c2958f8017e30a33677c3ec647cf54
+ 0da64cdedbeb6e77bce724d75615888a8e4b20856a7ffef58cf2bf4b37becd2f
+ 29178838f3d9df55cc0b54d34f16179028a6292857ca4641ad39611d2e69d2a9
+ 6a618f1d03faafabc577637b01affa3537f9fff4cf985552449c1fb5f0d189df
+ cef3baf16c6073bd2b18e88ed91c49432cc1f298c13266ed8c9b557e45a990d2
+ 82494bc8a996e9e766971787ac856e8d81e3a6dedef6b241afaf6488054d564a
+ 7f975d58335925168b262b9e97897d9b9bd8a7e97d88c1f2ff4d95cfb971cb86
+ 850dba0e4c659e361327660b675d9204df7756a623e747799a83b94a88ffad08
+ afe8767fd8457ef2ae50967692ca315fc4a6357e1b9d6ef86793ee982141fdd9
+ 6e4f8a13968ea68f5edfbfe7c88021b752eb6000f56e964437ad847638b2a2ce
+ a0df14dcd17eddc8a6bcd1d1d80c1f5ef52b9e5cb2de95a6d274e9455f393a58
+ 24118fb80d43d5619becd0581dcd7bb1f70e77765dcf2178f51498537eb10e62
+ b4c5a1a91642b1fd381a632f242bb1c7e4d588381fd518bc081dd33d2d19d94c
+ 55a3c61ed094838869c08df46fe77892622b4efa9478c84ef2b46c3999a44ff7
+ 9b55543090d7a86abf88966c18a4a6a02c10634190d7b9767b71cb9d949d3d43
+ 84115dd5b753ea947f925721bec287b2b3f3a18b141065eb0cea04593a20c2fd
+ 7e18e2fb2e909f65257cf6d71ef7e8597c12a4814ece27a9caaf5e44c42490dc
+ 7643b3cc444476dd1497ce0fa22ef35125f08073d510b59ac544e4f0f1c973b1
+ 69510a4c98ac3d3fb9df8f6ec2918916f1a3b2c3cf095b4e3166d189e28df8b1
+ 8844a73fc0a9fcdc9cf73d990a977395b6753fec20309bb93d1e341a9ed8b5c0
+ baf77792246fecd1d440c85535cfaa1a43710ba06e91a72f0cb5f2f4b22dc8d4
+ 1aeb5348bf1d42f7e43936601bbee025408597ad31d622844a45c1b19004b022
+ 26992ad919764746b479cefd50ca3e58b6d59f93f5f63623241726c05618c90b
+ 32c809e6483e0e0ee3063c5b81d24a19ca2801463226b19c59450b9ad2aa7b0e
+ 3f7fa7770f2d424e67166735cf040b92acb19535c5436d1861277c29bb404e83
+ 800c160b14a338c8ff524cb9ab85ce25b6f0a4378c6ec4bb5ded0a4756b00803
+ 65dd0d2a3b52ab7e6ec63835e90734529bebfce331e3c22f206aede680e3c467
+ 65953ad390cbe878a7e51c1c702ef043f748177013347331c502ee72d2a9b584
+ 2fd422bc9d037d756571c7fd4d164a2d5e59183aaad6f5ac0c0efb59e0d9e83c
+ cceef8063b1f3ba4d8757b0bcb52593db05c52a0c48897fac5ddcf5209ff5c2d
+ 0f579e8ec8e13e529c03809f74018f473f7a67d69527480f278d843aa36ab83f
+ 4459c2078e9570ac843062f9257e12e2f6ecc7164e1613b889f4cc13cc6ff206
+ 03fb69519c439cb1c7e1d7a13bc0ba66ed8059fe8dbf0c45b6f0083a1e808057
+ e574ce1ee098d8520d02f2ab10efc4bff3d644d75a1cacd2b1cb79d0890b0c4b
+ 2842127b8f7bd3cdef1c14f4ae716a46b01843a73a0380561edda2d74c2ffefd
+ 8c70d5e1803aced75554037db2134a0ec07bd630531ae0444cad0baad348db75
+ d6c7465b46e59d9549580b95881b881ba5c91b7d7549c119e0a97a8513a8ccff
+ ce6b90dfa945096a0bc694ef608591b5a153deab29dfac610e229a27a7b7f66c
+ 18f7fbba2bb669d5146a4946a6a401da9f72ae0c10c3c24cc1f096ced293db04
+ 16eff9ac86f08eac8ae62a949c8cb17b2205374da19fe73e6c2afee5e5e3f2c0
+ 0e5eff2f9316e45ca17eaf64d1dd11f0a53fdd0a5679a41279a079543bb37685
+ df574f69f8c50c37576f6eb629776bcfca133da5bb1a13c350ccf68df9eacf24
+ b03ce9a68fab061ae165bb07cff770c8e279d6f0e6a9a44a6f56e9be59e008b9
+ 944531db066579f89b0ed3316d88a6e6d1c7ba654ad536a1f1ed480c24eb522d
+ 2d4648a41f05b1c01c15c56aa390b58fd258415530257d5b572eb2621a6164f6
+ 863112c972463ba30151979b74073180daab5022d4193ff08dd6d50b36520839
+ d3b2022c3831505aaa6b410ae6ca3c5410cf1edac0ed2a322f7d296f3bc70713
+ 90bcb162036fcee894335bdcab27c11488d9a92a5b8bc5d363529d475769a0c0"
