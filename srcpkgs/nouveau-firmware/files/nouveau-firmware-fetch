@@ -20,8 +20,22 @@ sh "$run" --extract-only >/dev/null
 python3 "$share/extract_firmware.py" >/dev/null
 
 mkdir -p "$dest"
-# Kernel decode engines for Fermi plus Mesa's userspace set; gr firmware stays out.
-for f in vuc-* nv84_* nvc0_bsp nvc0_vp nvc0_ppp nve0_bsp nve0_vp nv[cd]?_fuc08[456]; do
+# Kernel decode engines for Fermi plus Mesa's userspace set, and the graphics
+# context-switch firmware of the Quadro 2000M (NVC3), which the W520 kernel
+# uses when present. Other chips' graphics firmware stays out.
+for f in vuc-* nv84_* nvc0_bsp nvc0_vp nvc0_ppp nve0_bsp nve0_vp nv[cd]?_fuc08[456] \
+	nvc3_fuc409c nvc3_fuc409d nvc3_fuc41ac nvc3_fuc41ad; do
 	cp -a "$f" "$dest/"
 done
 echo "nouveau firmware installed in $dest"
+
+# The graphics firmware is read when the driver loads, which happens in the
+# initramfs: rebuild it for every installed kernel so the files are in it.
+if [ "$dest" = /usr/lib/firmware/nouveau ] && command -v dracut >/dev/null 2>&1; then
+	for k in /usr/lib/modules/*; do
+		k=${k##*/}
+		[ -e "/boot/vmlinuz-$k" ] || continue
+		dracut -q --force "/boot/initramfs-$k.img" "$k"
+	done
+	echo "initramfs rebuilt; reboot to use the graphics firmware"
+fi

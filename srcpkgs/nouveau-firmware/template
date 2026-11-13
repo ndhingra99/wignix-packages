@@ -3,7 +3,7 @@
 # the client, so this repository never redistributes it.
 pkgname=nouveau-firmware
 version=325.15
-revision=1
+revision=2
 archs="x86_64_sandy"
 depends="python3 curl tar gzip gawk"
 python_version=3
