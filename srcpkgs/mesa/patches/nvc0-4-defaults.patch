@@ -1,0 +1,26 @@
+nvc0: ZCULL (Quadro 2000M) and the threaded context are on by default.
+
+NVC0_ZCULL=0 and NVC0_THREADED=0 switch them off for a process.
+
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_context.c	2026-11-12 21:42:42.772614206 -0800
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_context.c	2026-11-12 21:41:52.998213914 -0800
+@@ -518,7 +518,7 @@
+     * registers of a Quadro 2000M: 4 TPCs, 4 zcull banks, 2048 aliquots.
+     */
+    if (screen->base.device->chipset == 0xc3 &&
+-       debug_get_bool_option("NVC0_ZCULL", false)) {
++       debug_get_bool_option("NVC0_ZCULL", true)) {
+       nvc0->zcull.enable = true;
+       nvc0->zcull.debug = debug_get_bool_option("NVC0_ZCULL_DEBUG", false);
+       nvc0->zcull.aliquot_total = 2048;
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c	2026-11-12 21:42:42.773617063 -0800
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c	2026-11-12 21:41:53.001468268 -0800
+@@ -828,7 +828,7 @@
+ 
+    simple_mtx_init(&screen->state_lock, mtx_plain);
+    screen->kick_draws = debug_get_num_option("NVC0_KICK_DRAWS", 128);
+-   screen->threaded = debug_get_bool_option("NVC0_THREADED", false);
++   screen->threaded = debug_get_bool_option("NVC0_THREADED", true);
+    screen->base.threaded_buffers = screen->threaded;
+    slab_create_parent(&screen->transfer_pool, sizeof(struct threaded_transfer), 16);
+ 
