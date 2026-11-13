@@ -1,18 +1,20 @@
 nvc0: ZCULL (coarse depth culling) for the Quadro 2000M (GF106, NVC3).
-Off unless the process sets NVC0_ZCULL=1; NVC0_ZCULL_DEBUG=1 prints each
-region switch to stderr.  Other chipsets are unaffected.
+Off unless the process sets NVC0_ZCULL=1; NVC0_ZCULL_DEBUG=1 prints region
+changes to stderr.  Other chipsets are unaffected.
 
-The whole zcull RAM is one region for the bound single-sample depth
-buffer.  Method names and order follow NVIDIA's published cl9097.h and
-NVK.  The RAM geometry (2048 aliquots, 1024 pixels squared per aliquot,
-64x32 alignment) was read from the GPC0 zcull registers of the W520's
-card; save storage is 32 bytes per aliquot per GPC plus a header.
+Method names and order follow NVIDIA's published cl9097.h and NVK.  The
+zcull RAM geometry (2048 aliquots, 1024 pixels squared per aliquot, 64x32
+alignment) was read from the GPC0 zcull registers of the W520's card;
+save storage is 32 bytes per aliquot per GPC plus a header.
 
-Each depth buffer seen (up to six) keeps a storage buffer.  Binding
-another depth buffer saves the region (STORE_ZCULL) and loads the
-incoming buffer's data (LOAD_ZCULL), or clears the region to "cull
-nothing" when it has none.  Depth clears clear the region; blits and
-copies into a depth buffer discard its zcull data.
+Every depth buffer in use (up to eight, including multisampled and
+layered ones) gets its own hardware region, a range of the zcull RAM, so
+depth buffers that fit together keep their culling data while others are
+rendered to.  When the RAM runs out, the least recently used region is
+saved (STORE_ZCULL) and its range reused; it is loaded back (LOAD_ZCULL)
+into the same range when its depth buffer is bound again.  A region with
+nothing valid to load is cleared to "cull nothing".  Depth clears clear
+the region; blits and copies into a depth buffer discard its zcull data.
 
 diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_context.c b/src/gallium/drivers/nouveau/nvc0/nvc0_context.c
 --- a/src/gallium/drivers/nouveau/nvc0/nvc0_context.c
@@ -58,18 +60,20 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_context.h b/src/gallium/drive
     uint32_t flags;
  };
  
-+#define NVC0_ZCULL_SLOTS 6
++#define NVC0_ZCULL_SLOTS 8
 +
  struct nvc0_context {
     struct nouveau_context base;
  
-@@ -252,6 +254,31 @@ struct nvc0_context {
+@@ -252,6 +254,37 @@ struct nvc0_context {
     struct pipe_clip_state clip;
     struct nvc0_window_rect_stateobj window_rect;
  
-+   /* ZCULL (NVC0_ZCULL=1).  The hardware region is pointed at the bound
-+    * depth buffer; each depth buffer seen keeps its zcull data in a
-+    * storage buffer while another one owns the region.
++   /* ZCULL (NVC0_ZCULL=1).  Each depth buffer seen gets a slot, which is
++    * also its hardware region number.  A slot that holds a range of the
++    * zcull RAM ("resident") keeps culling data while other depth buffers
++    * are rendered to; when the RAM runs out, the least recently used
++    * region is saved to its storage buffer and its range is reused.
 +    */
 +   struct {
 +      bool enable;       /* requested and the chip's numbers are known */
@@ -83,7 +87,11 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_context.h b/src/gallium/drive
 +      struct nvc0_zcull_slot {
 +         struct pipe_resource *res; /* referenced */
 +         unsigned level, layer;
-+         unsigned width, height, aliquots, zformat;
++         unsigned width, height, layers, zformat;
++         unsigned aliquots;  /* all layers */
++         unsigned start;     /* first aliquot, when resident */
++         unsigned stored_start; /* where the saved data came from */
++         bool resident;
 +         struct nouveau_bo *storage;
 +         bool stored;    /* storage holds this buffer's zcull data */
 +         bool stale;     /* depth changed behind the region's back */
@@ -95,12 +103,12 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_context.h b/src/gallium/drive
     unsigned sample_mask;
     unsigned min_samples;
  
-@@ -375,6 +402,9 @@ bool nvc0_state_validate(struct nvc0_con
+@@ -375,6 +408,9 @@ bool nvc0_state_validate(struct nvc0_con
                           struct nvc0_state_validate *, int, uint32_t *,
                           struct nouveau_bufctx *);
  bool nvc0_state_validate_3d(struct nvc0_context *, uint32_t);
 +void nvc0_zcull_forget(struct nvc0_context *, struct pipe_resource *);
-+void nvc0_zcull_cleared(struct nvc0_context *, bool whole);
++void nvc0_zcull_cleared(struct nvc0_context *, bool whole, int layer);
 +void nvc0_zcull_fini(struct nvc0_context *);
  
  /* nvc0_surface.c */
@@ -108,19 +116,22 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_context.h b/src/gallium/drive
 diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c
 --- a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c
 +++ b/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c
-@@ -140,6 +140,264 @@ validate_sample_locations(struct nvc0_co
+@@ -140,6 +140,356 @@ validate_sample_locations(struct nvc0_co
        nvc0_validate_sample_locations(nvc0, ms);
  }
  
 +/* ZCULL: coarse depth culling in the GPCs.
 + *
 + * Method names are NVIDIA's (cl9097.h); the order follows NVK's, without
-+ * the subregion methods the Fermi class does not have.  The whole zcull
-+ * RAM is used as one region for the bound depth buffer.  When another
-+ * depth buffer is bound, the region's contents are saved to the outgoing
-+ * buffer's storage (STORE_ZCULL) and the incoming buffer's are loaded
-+ * (LOAD_ZCULL), or the region is cleared to "cull nothing" when there is
-+ * nothing valid to load.
++ * the subregion methods the Fermi class does not have.
++ *
++ * The hardware has eight regions, each a range of the zcull RAM
++ * ("aliquots").  Every depth buffer in use gets its own region, so
++ * switching between depth buffers that fit in the RAM together costs one
++ * method.  When they do not fit, the least recently used region is saved
++ * to its storage buffer (STORE_ZCULL) and its range is given away; it is
++ * loaded back (LOAD_ZCULL) when its depth buffer is bound again.  A region
++ * with nothing valid to load is cleared to "cull nothing".
 + */
 +static void
 +nvc0_zcull_slot_free(struct nvc0_zcull_slot *slot)
@@ -169,36 +180,147 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/galliu
 +   }
 +}
 +
++/* Clear the active region to the value in CLEAR_DEPTH, or to "far". */
 +static void
-+nvc0_zcull_clear(struct nvc0_context *nvc0, bool set_far)
++nvc0_zcull_clear(struct nvc0_context *nvc0, struct nvc0_zcull_slot *slot,
++                 bool set_far, int layer)
 +{
 +   struct nouveau_pushbuf *push = nvc0->base.pushbuf;
++   unsigned i;
 +
 +   if (set_far) {
 +      BEGIN_NVC0(push, NVC0_3D(CLEAR_DEPTH), 1);
 +      PUSH_DATAf(push, 1.0f);
 +   }
-+   BEGIN_NVC0(push, SUBC_3D(0x12c8), 1); /* CLEAR_ZCULL_REGION */
-+   PUSH_DATA (push, 0x00000009);         /* z, make conservative */
++   for (i = 0; i < slot->layers; i++) {
++      if (layer >= 0 && layer != i)
++         continue;
++      BEGIN_NVC0(push, SUBC_3D(0x12c8), 1); /* CLEAR_ZCULL_REGION */
++      /* z, make conservative; one layer of an array */
++      PUSH_DATA (push, 0x00000009 | (slot->layers > 1 ? 0x4 | i << 5 : 0));
++   }
 +   nvc0->zcull.stat_clear++;
 +}
 +
 +/* The bound depth buffer was just cleared; CLEAR_DEPTH holds the value. */
 +void
-+nvc0_zcull_cleared(struct nvc0_context *nvc0, bool whole)
++nvc0_zcull_cleared(struct nvc0_context *nvc0, bool whole, int layer)
 +{
++   struct nvc0_zcull_slot *slot;
++
 +   if (!nvc0->zcull.enable || nvc0->zcull.cur < 0)
 +      return;
++   slot = &nvc0->zcull.slot[nvc0->zcull.cur];
 +
-+   PUSH_SPACE(nvc0->base.pushbuf, 8);
-+   nvc0_zcull_clear(nvc0, !whole);
-+   nvc0->zcull.slot[nvc0->zcull.cur].stored = false;
-+   nvc0->zcull.slot[nvc0->zcull.cur].stale = false;
++   PUSH_SPACE(nvc0->base.pushbuf, 8 + 2 * slot->layers);
++   nvc0_zcull_clear(nvc0, slot, !whole, layer);
++   slot->stored = false;
++   if (layer < 0 || slot->layers == 1)
++      slot->stale = false;
++}
++
++static void
++nvc0_zcull_region(struct nvc0_context *nvc0, struct nvc0_zcull_slot *slot)
++{
++   struct nouveau_pushbuf *push = nvc0->base.pushbuf;
++   const uint64_t addr = slot->storage->offset;
++   const uint64_t limit = addr + slot->storage->size;
++
++   IMMED_NVC0(push, SUBC_3D(0x1590), slot - nvc0->zcull.slot); /* SET_ACTIVE_ZCULL_REGION */
++   BEGIN_NVC0(push, SUBC_3D(0x07e0), 2); /* SET_ZCULL_REGION_LOCATION */
++   PUSH_DATA (push, slot->aliquots << 16 | slot->start);
++   PUSH_DATA (push, slot->aliquots / slot->layers); /* SET_ZCULL_REGION_ALIQUOTS (per layer) */
++   BEGIN_NVC0(push, SUBC_3D(0x07e8), 4); /* SET_ZCULL_STORAGE_A..D */
++   PUSH_DATAh(push, addr);
++   PUSH_DATA (push, addr);
++   PUSH_DATAh(push, limit);
++   PUSH_DATA (push, limit);
++}
++
++/* Save a resident region and give up its range of the RAM. */
++static void
++nvc0_zcull_evict(struct nvc0_context *nvc0, struct nvc0_zcull_slot *slot)
++{
++   struct nouveau_pushbuf *push = nvc0->base.pushbuf;
++
++   if (!slot->stale) {
++      PUSH_SPACE(push, 16);
++      PUSH_REF1 (push, slot->storage, NOUVEAU_BO_VRAM | NOUVEAU_BO_RDWR);
++      nvc0_zcull_region(nvc0, slot);
++      IMMED_NVC0(push, SUBC_3D(0x1464), 0); /* STORE_ZCULL */
++      slot->stored = true;
++      slot->stored_start = slot->start;
++      nvc0->zcull.stat_store++;
++   }
++   slot->resident = false;
++}
++
++/* Find room for the slot's aliquots, evicting older regions as needed. */
++static void
++nvc0_zcull_alloc(struct nvc0_context *nvc0, struct nvc0_zcull_slot *slot)
++{
++   const unsigned total = nvc0->zcull.aliquot_total;
++   struct nvc0_zcull_slot *s, *lru;
++   unsigned start;
++   int i;
++
++   /* Saved data can only be loaded back into the range it came from:
++    * take that range again, evicting whatever sits in it now.
++    */
++   if (slot->stored && !slot->stale) {
++      for (i = 0; i < NVC0_ZCULL_SLOTS; i++) {
++         s = &nvc0->zcull.slot[i];
++         if (s->resident && s != slot &&
++             slot->stored_start < s->start + s->aliquots &&
++             s->start < slot->stored_start + slot->aliquots)
++            nvc0_zcull_evict(nvc0, s);
++      }
++      slot->start = slot->stored_start;
++      slot->resident = true;
++      return;
++   }
++
++   for (;;) {
++      /* first fit: try the start of the RAM and the end of each range */
++      for (i = -1; i < NVC0_ZCULL_SLOTS; i++) {
++         bool fits = true;
++         int j;
++
++         if (i >= 0 && !nvc0->zcull.slot[i].resident)
++            continue;
++         start = i < 0 ? 0 : nvc0->zcull.slot[i].start +
++                             nvc0->zcull.slot[i].aliquots;
++         if (start + slot->aliquots > total)
++            continue;
++         for (j = 0; j < NVC0_ZCULL_SLOTS && fits; j++) {
++            s = &nvc0->zcull.slot[j];
++            if (s->resident && start < s->start + s->aliquots &&
++                s->start < start + slot->aliquots)
++               fits = false;
++         }
++         if (fits) {
++            slot->start = start;
++            slot->resident = true;
++            return;
++         }
++      }
++
++      for (lru = NULL, i = 0; i < NVC0_ZCULL_SLOTS; i++) {
++         s = &nvc0->zcull.slot[i];
++         if (s->resident && s != slot &&
++             (!lru || s->last_use < lru->last_use))
++            lru = s;
++      }
++      assert(lru);
++      if (!lru)
++         return;
++      nvc0_zcull_evict(nvc0, lru);
++   }
 +}
 +
 +static struct nvc0_zcull_slot *
 +nvc0_zcull_slot(struct nvc0_context *nvc0, unsigned width, unsigned height,
-+                unsigned aliquots, unsigned zformat)
++                unsigned layers, unsigned aliquots, unsigned zformat)
 +{
 +   struct pipe_framebuffer_state *fb = &nvc0->framebuffer;
 +   struct nouveau_device *dev = nvc0->screen->base.device;
@@ -211,6 +333,7 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/galliu
 +      if (slot->res == fb->zsbuf.texture &&
 +          slot->level == fb->zsbuf.level &&
 +          slot->layer == fb->zsbuf.first_layer &&
++          slot->layers == layers &&
 +          slot->width == width && slot->height == height &&
 +          slot->zformat == zformat)
 +         return slot;
@@ -225,7 +348,10 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/galliu
 +   slot = lru;
 +   nvc0_zcull_slot_free(slot);
 +
-+   size = align(aliquots * nvc0->zcull.bytes_per_aliquot +
++   /* A region is saved at the place of its aliquots in the whole RAM,
++    * not at the start of its storage: size every buffer for all of it.
++    */
++   size = align(nvc0->zcull.aliquot_total * nvc0->zcull.bytes_per_aliquot +
 +                nvc0->zcull.header_bytes, 0x1000);
 +   if (nouveau_bo_new(dev, NV_VRAM_DOMAIN(&nvc0->screen->base), 0x1000,
 +                      size, NULL, &slot->storage))
@@ -241,6 +367,7 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/galliu
 +   pipe_resource_reference(&slot->res, fb->zsbuf.texture);
 +   slot->level = fb->zsbuf.level;
 +   slot->layer = fb->zsbuf.first_layer;
++   slot->layers = layers;
 +   slot->width = width;
 +   slot->height = height;
 +   slot->aliquots = aliquots;
@@ -249,22 +376,17 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/galliu
 +}
 +
 +static void
-+nvc0_validate_zcull(struct nvc0_context *nvc0, unsigned ms_mode)
++nvc0_validate_zcull(struct nvc0_context *nvc0)
 +{
 +   struct nouveau_pushbuf *push = nvc0->base.pushbuf;
 +   struct pipe_framebuffer_state *fb = &nvc0->framebuffer;
-+   struct nvc0_zcull_slot *slot = NULL, *cur = NULL;
-+   unsigned width, height, aliquots = 0, zformat = 0;
-+   uint64_t addr, limit;
-+   bool usable = false;
++   struct nvc0_zcull_slot *slot = NULL;
++   unsigned width, height, layers, aliquots, zformat = 0;
++   bool usable = false, fresh = false;
 +
-+   PUSH_SPACE(push, 64);
++   PUSH_SPACE(push, 96);
 +
-+   if (nvc0->zcull.cur >= 0)
-+      cur = &nvc0->zcull.slot[nvc0->zcull.cur];
-+
-+   if (fb->zsbuf.texture && ms_mode == NVC0_3D_MULTISAMPLE_MODE_MS1 &&
-+       fb->zsbuf.first_layer == fb->zsbuf.last_layer) {
++   if (fb->zsbuf.texture) {
 +      switch (fb->zsbuf.format) {
 +      case PIPE_FORMAT_Z16_UNORM:
 +      case PIPE_FORMAT_Z24X8_UNORM:
@@ -285,56 +407,40 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/galliu
 +   }
 +
 +   if (usable) {
++      /* The region is sized in pixels, also for multisampled buffers. */
 +      width = align(fb->width, nvc0->zcull.width_align);
 +      height = align(fb->height, nvc0->zcull.height_align);
++      layers = fb->zsbuf.last_layer - fb->zsbuf.first_layer + 1;
 +      aliquots = DIV_ROUND_UP(width * height,
-+                              nvc0->zcull.pixel_squares_by_aliquots);
++                              nvc0->zcull.pixel_squares_by_aliquots) * layers;
 +      if (aliquots && aliquots <= nvc0->zcull.aliquot_total)
-+         slot = nvc0_zcull_slot(nvc0, width, height, aliquots, zformat);
-+   }
-+
-+   /* Leaving a region that holds good data: save it.  The region is
-+    * still set up for the outgoing buffer at this point.
-+    */
-+   if (cur && cur != slot) {
-+      if (!cur->stale) {
-+         PUSH_REF1 (push, cur->storage, NOUVEAU_BO_VRAM | NOUVEAU_BO_RDWR);
-+         IMMED_NVC0(push, SUBC_3D(0x1464), 0); /* STORE_ZCULL */
-+         cur->stored = true;
-+         nvc0->zcull.stat_store++;
-+      }
-+      nvc0->zcull.cur = -1;
++         slot = nvc0_zcull_slot(nvc0, width, height, layers, aliquots,
++                                zformat);
 +   }
 +
 +   if (!slot) {
 +      IMMED_NVC0(push, SUBC_3D(0x1590), 0x3f); /* SET_ACTIVE_ZCULL_REGION: none */
++      nvc0->zcull.cur = -1;
 +      return;
 +   }
 +
 +   slot->last_use = ++nvc0->zcull.tick;
++   if (!slot->resident) {
++      nvc0_zcull_alloc(nvc0, slot);
++      fresh = true;
++   }
++
++   /* The setup is sent with every framebuffer validation: reprogramming
++    * the depth target drops the active region.
++    */
 +   BCTX_REFN_bo(nvc0->bufctx_3d, 3D_FB, NOUVEAU_BO_VRAM | NOUVEAU_BO_RDWR,
 +                slot->storage);
-+
-+   /* The region setup is sent with every framebuffer validation:
-+    * reprogramming the depth target drops the active region.
-+    */
-+   addr = slot->storage->offset;
-+   limit = addr + slot->storage->size;
-+
-+   IMMED_NVC0(push, SUBC_3D(0x1590), 0); /* SET_ACTIVE_ZCULL_REGION */
-+   BEGIN_NVC0(push, SUBC_3D(0x07e0), 2); /* SET_ZCULL_REGION_LOCATION */
-+   PUSH_DATA (push, slot->aliquots << 16);
-+   PUSH_DATA (push, slot->aliquots);     /* SET_ZCULL_REGION_ALIQUOTS */
-+   BEGIN_NVC0(push, SUBC_3D(0x07e8), 4); /* SET_ZCULL_STORAGE_A..D */
-+   PUSH_DATAh(push, addr);
-+   PUSH_DATA (push, addr);
-+   PUSH_DATAh(push, limit);
-+   PUSH_DATA (push, limit);
++   nvc0_zcull_region(nvc0, slot);
 +   IMMED_NVC0(push, SUBC_3D(0x15c8), 0); /* SET_ZCULL_REGION_FORMAT: Z_4X4 */
 +   BEGIN_NVC0(push, SUBC_3D(0x07c0), 4); /* SET_ZCULL_REGION_SIZE_A..C, PIXEL_OFFSET_C */
 +   PUSH_DATA (push, slot->width);
 +   PUSH_DATA (push, slot->height);
-+   PUSH_DATA (push, 1);
++   PUSH_DATA (push, slot->layers);
 +   PUSH_DATA (push, 0);
 +   BEGIN_NVC0(push, SUBC_3D(0x15fc), 2); /* SET_ZCULL_REGION_PIXEL_OFFSET_A, B */
 +   PUSH_DATA (push, 0);
@@ -346,39 +452,33 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_state_validate.c b/src/galliu
 +   IMMED_NVC0(push, SUBC_3D(0x1968), 1); /* SET_ZCULL: z on, stencil off */
 +   nvc0->zcull.stat_setup++;
 +
-+   if (cur == slot) {
-+      if (slot->stale) {
-+         nvc0_zcull_clear(nvc0, true);
-+         slot->stale = false;
-+      }
-+      return;
-+   }
-+
-+   if (slot->stored && !slot->stale) {
++   if (fresh && slot->stored && !slot->stale &&
++       slot->start == slot->stored_start) {
 +      IMMED_NVC0(push, SUBC_3D(0x1500), 0); /* LOAD_ZCULL */
 +      nvc0->zcull.stat_load++;
-+   } else {
-+      nvc0_zcull_clear(nvc0, true);
++   } else if (fresh || slot->stale) {
++      nvc0_zcull_clear(nvc0, slot, true, -1);
 +   }
 +   slot->stored = false;
 +   slot->stale = false;
-+   nvc0->zcull.cur = slot - nvc0->zcull.slot;
 +
-+   if (nvc0->zcull.debug)
-+      fprintf(stderr, "nvc0 zcull: slot %d %ux%u, %u aliquots, zformat %u\n",
-+              nvc0->zcull.cur, slot->width, slot->height, slot->aliquots,
-+              slot->zformat);
++   if (nvc0->zcull.debug && nvc0->zcull.cur != slot - nvc0->zcull.slot)
++      fprintf(stderr, "nvc0 zcull: region %d %ux%ux%u, aliquots %u+%u, "
++                      "zformat %u%s\n", (int)(slot - nvc0->zcull.slot),
++              slot->width, slot->height, slot->layers, slot->start,
++              slot->aliquots, slot->zformat, fresh ? ", fresh" : "");
++   nvc0->zcull.cur = slot - nvc0->zcull.slot;
 +}
 +
  static void
  nvc0_validate_fb(struct nvc0_context *nvc0)
  {
-@@ -266,6 +524,9 @@ nvc0_validate_fb(struct nvc0_context *nv
+@@ -266,6 +616,9 @@ nvc0_validate_fb(struct nvc0_context *nv
     PUSH_DATA (push, (076543210 << 4) | nr_cbufs);
     IMMED_NVC0(push, NVC0_3D(MULTISAMPLE_MODE), ms_mode);
  
 +   if (nvc0->zcull.enable)
-+      nvc0_validate_zcull(nvc0, ms_mode);
++      nvc0_validate_zcull(nvc0);
 +
     if (serialize)
        IMMED_NVC0(push, NVC0_3D(SERIALIZE), 0);
@@ -413,7 +513,7 @@ diff -Nurp a/src/gallium/drivers/nouveau/nvc0/nvc0_surface.c b/src/gallium/drive
 +                               (scissor_state->minx == 0 &&
 +                                scissor_state->miny == 0 &&
 +                                scissor_state->maxx >= fb->width &&
-+                                scissor_state->maxy >= fb->height));
++                                scissor_state->maxy >= fb->height), -1);
 +
     for (i = 1; i < fb->nr_cbufs; i++) {
        const struct pipe_surface *sf = &fb->cbufs[i];
