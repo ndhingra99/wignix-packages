@@ -2,7 +2,7 @@
 # group=kde-gear
 pkgname=kdenlive
 version=26.08.1
-revision=1
+revision=2
 build_style=cmake
 configure_args="-DBUILD_TESTING=OFF
  -DKDE_INSTALL_QTPLUGINDIR=lib/qt6/plugins
@@ -23,6 +23,7 @@ makedepends="
 depends="breeze-icons dvdauthor ffmpeg frei0r-plugins kf6-kirigami
  kf6-qqc2-desktop-style mediainfo-cli"
 checkdepends="$depends xvfb-run"
+conf_files="/etc/xdg/kdenliverc"
 short_desc="Non-linear video editor"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-3.0-or-later"
@@ -38,6 +39,10 @@ esac
 
 # needed for mlt to work on musl
 CXXFLAGS="-DHAVE_LOCALE_H=1"
+
+post_install() {
+	vinstall ${FILESDIR}/kdenliverc 644 etc/xdg
+}
 
 do_check() {
 	cd build

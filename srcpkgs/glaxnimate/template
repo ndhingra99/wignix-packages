@@ -1,0 +1,20 @@
+# Template file for 'glaxnimate'
+pkgname=glaxnimate
+version=0.6.0
+revision=1
+build_style=cmake
+configure_args="-DBUILD_WITH_QT6=ON -DBUILD_TESTING=OFF -DGLAXNIMATE_SYSTEM_POTRACE=ON
+ -DVERSION_SUFFIX="
+hostmakedepends="extra-cmake-modules pkg-config python3 gettext qt6-base qt6-tools kf6-ki18n"
+makedepends="qt6-base-devel qt6-svg-devel qt6-tools-devel kf6-ki18n-devel
+ kf6-kcoreaddons-devel kf6-kwidgetsaddons-devel kf6-kxmlgui-devel
+ kf6-karchive-devel kf6-kcompletion-devel kf6-kiconthemes-devel
+ kf6-kconfig-devel kf6-kcrash-devel potrace-devel libarchive-devel
+ ffmpeg6-devel python3-devel python3-pybind11 eigen zlib-devel"
+depends="breeze-icons"
+short_desc="Vector animation editor for Lottie and SVG"
+maintainer="Orphaned <orphan@voidlinux.org>"
+license="GPL-3.0-or-later"
+homepage="https://glaxnimate.org/"
+distfiles="https://download.kde.org/stable/glaxnimate/${version}/glaxnimate-${version}.tar.xz"
+checksum=4fe5e4d48124d499aab318c932884e3e98da2fd279399c3ba3c6a4d1e07de94a

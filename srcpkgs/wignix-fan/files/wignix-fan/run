@@ -1,0 +1,2 @@
+#!/bin/sh
+exec wignix-fan 2>&1

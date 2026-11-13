@@ -1,7 +1,7 @@
 # Template file for 'WindowMaker'
 pkgname=WindowMaker
 version=0.96.0
-revision=31
+revision=32
 patch_args="-Np1"
 build_style=gnu-configure
 configure_args="--enable-xinerama --localedir=/usr/share/locale
@@ -127,11 +127,12 @@ post_install() {
 	cp "IRIX tiles/"*.png ${DESTDIR}/etc/skel/Pictures/Backgrounds/
 
 	# Global defaults: the terminal's Terminus face everywhere, Super as the modifier, no dock or clip (dockapps sit at
-	# their default icon positions), no workspace switching while dragging,
+	# their default icon positions) that new and maximized windows keep off, no
+	# workspace switching while dragging,
 	# Super+d run dialog, Super+N / Super+Shift+N workspaces, tiled IRIX
 	# background. Everything else stays upstream.
 	_wm=${DESTDIR}/etc/WindowMaker/WindowMaker
-	for _k in ModifierKey DisableDock DisableClip DontLinkWorkspaces WorkspaceBack \
+	for _k in ModifierKey DisableDock DisableClip NoWindowOverIcons DontLinkWorkspaces WorkspaceBack \
 		RunKey CloseKey Workspace{1..10}Key MoveToWorkspace{1..10}Key \
 		WindowTitleFont MenuTitleFont MenuTextFont IconTitleFont ClipTitleFont LargeDisplayFont; do
 		sed -i "/^\s*${_k} = /d" ${_wm}
@@ -147,6 +148,7 @@ post_install() {
 		LargeDisplayFont = "Terminus:bold:pixelsize=32";
 		DisableDock = YES;
 		DisableClip = YES;
+		NoWindowOverIcons = YES;
 		DontLinkWorkspaces = YES;
 		WorkspaceBack = (tpixmap, "/usr/share/WindowMaker/Backgrounds/IRIX/Scatter Classic.png", black);
 		RunKey = "Mod4+d";

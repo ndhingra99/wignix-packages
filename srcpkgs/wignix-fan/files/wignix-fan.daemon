@@ -1,0 +1,74 @@
+#!/bin/bash
+# WigNix fan guard for ThinkPads (runit service wignix-fan).
+# Polls the CPU temperature every few seconds. At HIGH degrees or above the
+# fan is forced to full speed; it stays there until the temperature is back
+# under LOW, then the firmware's automatic control is restored. Every change
+# is logged with the temperature and fan speed, and a status line goes out
+# every ten minutes. Needs thinkpad_acpi loaded with fan_control=1
+# (/usr/lib/modprobe.d/thinkpad_acpi.conf).
+FAN=/proc/acpi/ibm/fan
+HIGH=${HIGH:-82}
+LOW=${LOW:-70}
+POLL=5
+STATUS_EVERY=600
+
+cpu_temp() {
+	local h t best=0
+	for h in /sys/class/hwmon/hwmon*; do
+		[ "$(cat "$h/name" 2>/dev/null)" = coretemp ] || continue
+		for t in "$h"/temp*_input; do
+			t=$(cat "$t" 2>/dev/null) || continue
+			t=$((t / 1000))
+			[ "$t" -gt "$best" ] && best=$t
+		done
+	done
+	if [ "$best" -eq 0 ] && [ -r /proc/acpi/ibm/thermal ]; then
+		best=$(awk '/^temperatures:/ {print $2}' /proc/acpi/ibm/thermal)
+	fi
+	echo "$best"
+}
+
+fan_speed() {
+	awk '/^speed:/ {print $2}' "$FAN" 2>/dev/null
+}
+
+set_level() {
+	if echo "level $1" > "$FAN" 2>/dev/null; then
+		return 0
+	fi
+	echo "cannot set fan level $1: is thinkpad_acpi loaded with fan_control=1?"
+	return 1
+}
+
+mode=auto
+restore() {
+	[ "$mode" = full ] && set_level auto && echo "stopping: fan back to auto"
+	exit 0
+}
+trap restore TERM INT
+
+# Not a ThinkPad, or thinkpad_acpi not loaded with fan_control=1: say so
+# once and wait quietly.
+if ! [ -w "$FAN" ]; then
+	echo "waiting for $FAN (thinkpad_acpi with fan_control=1)"
+	until [ -w "$FAN" ]; do sleep 60; done
+fi
+echo "started: full speed at ${HIGH}C, auto again under ${LOW}C"
+# Whatever level was left behind, start from the firmware's own control.
+set_level auto
+
+last_status=0
+while :; do
+	temp=$(cpu_temp)
+	now=$(date +%s)
+	if [ "$mode" = auto ] && [ "$temp" -ge "$HIGH" ]; then
+		set_level full-speed && mode=full && echo "${temp}C: fan full speed ($(fan_speed) rpm)"
+	elif [ "$mode" = full ] && [ "$temp" -lt "$LOW" ]; then
+		set_level auto && mode=auto && echo "${temp}C: fan back to auto ($(fan_speed) rpm)"
+	fi
+	if [ $((now - last_status)) -ge "$STATUS_EVERY" ]; then
+		echo "${temp}C, fan $mode, $(fan_speed) rpm"
+		last_status=$now
+	fi
+	sleep "$POLL"
+done

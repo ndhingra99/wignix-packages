@@ -1,0 +1,139 @@
+diff -ruN src.orig/dialogs/wizard.cpp src/dialogs/wizard.cpp
+--- a/src/dialogs/wizard.cpp	2026-11-12 23:43:53.944927191 -0800
++++ b/src/dialogs/wizard.cpp	2026-11-12 23:43:53.985504286 -0800
+@@ -30,6 +30,7 @@
+ #include <QMimeType>
+ #include <QPushButton>
+ #include <QStandardPaths>
++#include <QDir>
+ #include <QTemporaryFile>
+ #include <QTimer>
+ #include <QXmlStreamWriter>
+@@ -82,6 +83,7 @@
+     if (autoClose) {
+         // This is a first run instance, check HW encoders
+         testHwEncoders();
++        testHwDecoders();
+     } else {
+         QPair<QStringList, QStringList> conversion = EffectsRepository::get()->fixDeprecatedEffects();
+         if (conversion.first.count() > 0) {
+@@ -207,7 +209,7 @@
+                 Q_EMIT pCore->updateHwDecoding();
+             } else if (cb_nvidia->isChecked()) {
+                 KdenliveSettings::setHwDecoding(QStringLiteral("nvdec"));
+-            } else if (cb_vaapi->isChecked()) {
++            } else if (cb_vaapi->isChecked() || KdenliveSettings::supportedHWDecoders().contains(QLatin1String("vaapi"))) {
+                 KdenliveSettings::setHwDecoding(QStringLiteral("vaapi"));
+             } else if (cb_videotoolbox->isChecked()) {
+                 KdenliveSettings::setHwDecoding(QStringLiteral("videotoolbox"));
+@@ -226,6 +228,7 @@
+         QPushButton *pb = new QPushButton(i18n("Check hardware acceleration"), this);
+         connect(pb, &QPushButton::clicked, this, [&, cb_vaapi, cb_nvidia, cb_amf, cb_qsv, cb_videotoolbox, cb_decoding, pb]() {
+             testHwEncoders();
++            testHwDecoders();
+             pb->setEnabled(false);
+             const QString detectedCodecs = KdenliveSettings::supportedHWCodecs().join(QLatin1Char(' '));
+             cb_vaapi->setChecked(detectedCodecs.contains(QLatin1String("_vaapi")));
+@@ -237,7 +240,7 @@
+                 const QString lastDecoder = KdenliveSettings::hwDecoding();
+                 if (cb_nvidia->isChecked()) {
+                     KdenliveSettings::setHwDecoding(QStringLiteral("nvdec"));
+-                } else if (cb_vaapi->isChecked()) {
++                } else if (cb_vaapi->isChecked() || KdenliveSettings::supportedHWDecoders().contains(QLatin1String("vaapi"))) {
+                     KdenliveSettings::setHwDecoding(QStringLiteral("vaapi"));
+                 } else if (cb_videotoolbox->isChecked()) {
+                     KdenliveSettings::setHwDecoding(QStringLiteral("videotoolbox"));
+@@ -837,6 +840,67 @@
+     KdenliveSettings::setNvScalingEnabled(nvScalingSupported);
+ }
+ 
++/* WigNix: decoding is probed on its own. The encoder tests say nothing
++ * about it: a GPU with decode entrypoints and no encoder, such as a Fermi
++ * card on nouveau, would otherwise never be offered. A one second clip is
++ * encoded in software and decoded through VA-API with the frames pulled
++ * back from the device, so a silent fall back to software decoding counts
++ * as a failure. H.264 is used when libx264 is there, since that is what
++ * most sources are, MPEG-2 otherwise. */
++bool Wizard::checkHwDecoder(const QString &codec)
++{
++    const QString suffix = codec == QLatin1String("libx264") ? QStringLiteral(".mp4") : QStringLiteral(".mpg");
++    QTemporaryFile clip(QDir::temp().absoluteFilePath(QStringLiteral("kdenlive-hwprobe-XXXXXX") + suffix));
++    if (!clip.open()) {
++        return false;
++    }
++    clip.close();
++    QProcess proc;
++    proc.setStandardOutputFile(QProcess::nullDevice());
++    proc.setStandardErrorFile(QProcess::nullDevice());
++    const QStringList encodeArgs{QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"), QStringLiteral("-y"),
++                                 QStringLiteral("-f"), QStringLiteral("lavfi"), QStringLiteral("-i"), QStringLiteral("testsrc=duration=1:size=320x240:rate=25"),
++                                 QStringLiteral("-c:v"), codec, QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"), clip.fileName()};
++    proc.start(KdenliveSettings::ffmpegpath(), encodeArgs);
++    if (!proc.waitForFinished(10000) || proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
++        qDebug() << "-> hw decode probe: could not encode the sample with" << codec;
++        return false;
++    }
++    const QStringList decodeArgs{QStringLiteral("-hide_banner"), QStringLiteral("-loglevel"), QStringLiteral("error"), QStringLiteral("-xerror"),
++                                 QStringLiteral("-hwaccel"), QStringLiteral("vaapi"), QStringLiteral("-hwaccel_output_format"), QStringLiteral("vaapi"),
++                                 QStringLiteral("-i"), clip.fileName(), QStringLiteral("-vf"), QStringLiteral("hwdownload,format=nv12"),
++                                 QStringLiteral("-f"), QStringLiteral("null"), QStringLiteral("-")};
++    proc.start(KdenliveSettings::ffmpegpath(), decodeArgs);
++    const bool ok = proc.waitForFinished(10000) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
++    qDebug() << "-> vaapi decoding of" << codec << (ok ? "SUPPORTED" : "FAILED");
++    return ok;
++}
++
++/* WigNix: a vaapi preset in kdenliverc is kept only when the probe passes,
++ * and vaapi is switched on where nothing was chosen yet and it works. Other
++ * decoders are left alone. */
++void Wizard::testHwDecoders()
++{
++    QStringList decoders;
++    QProcess encoders;
++    encoders.start(KdenliveSettings::ffmpegpath(), {QStringLiteral("-hide_banner"), QStringLiteral("-encoders")});
++    QString codec = QStringLiteral("mpeg2video");
++    if (encoders.waitForFinished(5000) && encoders.readAll().contains("libx264")) {
++        codec = QStringLiteral("libx264");
++    }
++    if (checkHwDecoder(codec)) {
++        decoders << QStringLiteral("vaapi");
++    }
++    KdenliveSettings::setSupportedHWDecoders(decoders);
++    const bool vaapi = decoders.contains(QLatin1String("vaapi"));
++    if (KdenliveSettings::hwDecoding() == QLatin1String("vaapi") && !vaapi) {
++        KdenliveSettings::setHwDecoding(QString());
++    } else if (KdenliveSettings::hwDecoding().isEmpty() && vaapi) {
++        KdenliveSettings::setHwDecoding(QStringLiteral("vaapi"));
++    }
++    Q_EMIT pCore->updateHwDecoding();
++}
++
+ const QString Wizard::getHWCodecFriendlyName()
+ {
+     const QString hwCodecs = KdenliveSettings::supportedHWCodecs().join(QLatin1Char(' '));
+diff -ruN src.orig/dialogs/wizard.h src/dialogs/wizard.h
+--- a/src/dialogs/wizard.h	2026-11-12 23:43:53.944927191 -0800
++++ b/src/dialogs/wizard.h	2026-11-12 23:43:53.984450152 -0800
+@@ -32,6 +32,8 @@
+     bool isOk() const;
+     bool checkHwEncoder(const QString &name, const QStringList &args, const QTemporaryFile &file);
+     void testHwEncoders();
++    static bool checkHwDecoder(const QString &codec);
++    void testHwDecoders();
+     static const QString fixKdenliveRenderPath();
+     static void slotCheckPrograms(QString &infos, QString &warnings, QString &errors);
+     static QStringList codecs();
+diff -ruN src.orig/kdenlivesettings.kcfg src/kdenlivesettings.kcfg
+--- a/src/kdenlivesettings.kcfg	2026-11-12 23:43:53.944640031 -0800
++++ b/src/kdenlivesettings.kcfg	2026-11-12 23:43:53.984986423 -0800
+@@ -351,6 +351,10 @@
+       <label>Lists supported hw accel encoders.</label>
+       <default></default>
+     </entry>
++    <entry name="SupportedHWDecoders" type="StringList">
++      <label>Lists hw accel decoders the probe confirmed.</label>
++      <default></default>
++    </entry>
+     <entry name="nvScalingEnabled" type="Bool">
+       <label>Enables nvenc hw accel scaling.</label>
+       <default>false</default>

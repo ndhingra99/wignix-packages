@@ -1,0 +1,9 @@
+# WigNix system defaults for kdenlive; a user's ~/.config/kdenliverc wins.
+# Hardware decoding through VA-API, kept by the first-run wizard only when
+# its decode probe passes on the machine. New projects are 4:3 VGA at
+# 29.97 fps (MLT profile square_ntsc); stereo audio is kdenlive's default.
+[project]
+hwDecoding=vaapi
+
+[unmanaged]
+default_profile=square_ntsc

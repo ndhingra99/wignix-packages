@@ -1,0 +1,19 @@
+# Template file for 'wignix-fan'
+pkgname=wignix-fan
+version=1
+revision=1
+short_desc="ThinkPad fan guard: full speed from 82C until under 70C"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-sandy"
+
+do_install() {
+	vinstall ${FILESDIR}/wignix-fan.daemon 755 usr/bin wignix-fan
+	vsv wignix-fan
+	# thinkpad_acpi only accepts fan levels with fan_control=1.
+	vinstall ${FILESDIR}/thinkpad_acpi.conf 644 usr/lib/modprobe.d
+	# Enabled by the package itself, so it runs on the live disc and on
+	# installs alike; on machines without thinkpad_acpi it waits quietly.
+	vmkdir etc/runit/runsvdir/default
+	ln -s /etc/sv/wignix-fan ${DESTDIR}/etc/runit/runsvdir/default/wignix-fan
+}

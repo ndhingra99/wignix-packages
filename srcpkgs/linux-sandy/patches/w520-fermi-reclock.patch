@@ -8,8 +8,10 @@ chipset is NVC3; every other GPU behaves as upstream.
   battery, switching at every AC adapter event.
   nouveau.config=NvClkMode=disabled (or NvClkModeAC / NvClkModeDC with a
   level or "disabled") overrides the level choice; NvW520HoldVolt=1 keeps
-  the highest level's voltage on battery; NvW520EngExec=0 leaves the
-  engine clocks alone (diagnosis).
+  the highest level's voltage on battery; NvW520LowVolt=1 runs every
+  level at the lowest level's voltage (0.83 V instead of 0.88 V at the
+  highest level: below what the VBIOS specifies, off by default);
+  NvW520EngExec=0 leaves the engine clocks alone (diagnosis).
 - clk/gf100.c: engine clocks follow the VBIOS source flag per node (divider
   or PLL), keep the VBIOS main divider when a post divider reaches the
   target, switch GPC and hub clock sources under the PTHERM slowdown, leave
@@ -569,16 +571,27 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/base.c b/drivers/gpu/drm/no
  	int ret;
  
  	if (!list_empty(&pstate->list)) {
-@@ -183,9 +184,22 @@ nvkm_cstate_prog(struct nvkm_clk *clk, s
+@@ -183,9 +184,33 @@ nvkm_cstate_prog(struct nvkm_clk *clk, s
  		}
  	}
  
 +	/* The voltage follows the engine clocks while memory stays at the
 +	 * highest level's clock.  NvW520HoldVolt=1 keeps the highest
-+	 * level's voltage instead.
++	 * level's voltage instead.  NvW520LowVolt=1 runs every level at the
++	 * lowest level's voltage, below what the VBIOS asks for at the
++	 * higher clocks.
 +	 */
 +	volt_id = cstate->voltage;
 +	volt_min = pstate->base.voltage;
++	if (clk->pwrsrc_levels &&
++	    nvkm_boolopt(device->cfgopt, "NvW520LowVolt", false)) {
++		struct nvkm_pstate *low =
++			list_first_entry(&clk->states, typeof(*low), head);
++
++		volt_id = volt_min = low->base.voltage;
++		nvkm_info(subdev, "W520 level %02x at the voltage of level %02x (id %02x)\n",
++			  pstate->pstate, low->pstate, volt_id);
++	} else
 +	if (clk->pwrsrc_levels &&
 +	    nvkm_boolopt(device->cfgopt, "NvW520HoldVolt", false)) {
 +		struct nvkm_pstate *top =
@@ -594,7 +607,7 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/base.c b/drivers/gpu/drm/no
  		if (ret && ret != -ENODEV) {
  			nvkm_error(subdev, "failed to raise voltage: %d\n", ret);
  			return ret;
-@@ -199,8 +213,8 @@ nvkm_cstate_prog(struct nvkm_clk *clk, s
+@@ -199,8 +224,8 @@ nvkm_cstate_prog(struct nvkm_clk *clk, s
  	}
  
  	if (volt) {
@@ -605,7 +618,7 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/base.c b/drivers/gpu/drm/no
  
  		if (err && err != -ENODEV)
  			nvkm_error(subdev, "failed to lower voltage: %d\n", err);
-@@ -266,10 +280,38 @@ nvkm_cstate_new(struct nvkm_clk *clk, in
+@@ -266,10 +291,38 @@ nvkm_cstate_new(struct nvkm_clk *clk, in
   * P-States
   *****************************************************************************/
  static int
@@ -645,7 +658,7 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/base.c b/drivers/gpu/drm/no
  	struct nvkm_pci *pci = subdev->device->pci;
  	struct nvkm_pstate *pstate;
  	bool found = false;
-@@ -286,21 +328,38 @@ nvkm_pstate_prog(struct nvkm_clk *clk, i
+@@ -286,21 +339,38 @@ nvkm_pstate_prog(struct nvkm_clk *clk, i
  		return -EINVAL;
  
  	nvkm_debug(subdev, "setting performance state %d\n", pstatei);
@@ -694,7 +707,7 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/base.c b/drivers/gpu/drm/no
  	return nvkm_cstate_prog(clk, pstate, NVKM_CLK_CSTATE_HIGHEST);
  }
  
-@@ -458,6 +517,7 @@ nvkm_pstate_new(struct nvkm_clk *clk, in
+@@ -458,6 +528,7 @@ nvkm_pstate_new(struct nvkm_clk *clk, in
  		}
  
  		cstate->domain[domain->name] = perfS.v40.freq;
@@ -702,7 +715,7 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/base.c b/drivers/gpu/drm/no
  	}
  
  	data = nvbios_cstepEm(bios, pstate->pstate, &ver, &hdr, &cstepE);
-@@ -698,6 +758,12 @@ nvkm_clk_ctor(const struct nvkm_clk_func
+@@ -698,6 +769,12 @@ nvkm_clk_ctor(const struct nvkm_clk_func
  		clk->state_nr = func->nr_pstates;
  	}
  
