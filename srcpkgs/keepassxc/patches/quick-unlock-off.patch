@@ -1,0 +1,15 @@
+Quick unlock (Polkit on Linux) keeps a locked database key in the kernel
+keyring so it reopens without the password; WigNix defaults it to off. The
+setting stays in Settings > Security for anyone who wants it.
+
+--- a/src/core/Config.cpp	2026-10-21 13:21:09.000000000 -0700
++++ b/src/core/Config.cpp	2026-11-12 20:12:06.063187384 -0800
+@@ -163,7 +163,7 @@
+     {Config::Security_IconDownloadFallback, {QS("Security/IconDownloadFallback"), Roaming, false}},
+     {Config::Security_NoConfirmMoveEntryToRecycleBin,{QS("Security/NoConfirmMoveEntryToRecycleBin"), Roaming, true}},
+     {Config::Security_EnableCopyOnDoubleClick,{QS("Security/EnableCopyOnDoubleClick"), Roaming, false}},
+-    {Config::Security_QuickUnlock, {QS("Security/QuickUnlock"), Local, true}},
++    {Config::Security_QuickUnlock, {QS("Security/QuickUnlock"), Local, false}},
+     {Config::Security_DatabasePasswordMinimumQuality, {QS("Security/DatabasePasswordMinimumQuality"), Local, 0}},
+ 
+     // Browser

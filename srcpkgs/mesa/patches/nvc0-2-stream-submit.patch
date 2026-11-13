@@ -1,0 +1,786 @@
+nvc0: submit commands when needed instead of after every draw, and keep
+streamed dynamic buffers in system memory.
+
+1. Command submission.  nvc0 ended every draw, clear, blit and compute
+launch with a kernel submit so that contexts sharing the screen's channel
+could not interleave.  Now the screen's state lock is held for anything
+that writes commands (nvc0_stream_begin/end, re-entrant per context), and a
+context that starts writing first submits what the previous one left
+pending (nouveau_pushbuf_kick_detached, which leaves the other context's
+buffer lists for its own thread to requeue).  A single context submits
+every NVC0_KICK_DRAWS draws (default 128, 0 = only on flush or when the
+pushbuf fills).
+
+2. Index and indirect-draw buffers are tied to the context's fence on every
+draw; state validation only did that when some state was dirty.
+
+3. A PIPE_USAGE_DYNAMIC vertex or index buffer that the application maps
+unsynchronized, or whose filled content it replaces whole, moves from
+video memory to system memory, where mapping is direct.  In video memory
+each such mapping allocates a staging buffer of the mapped size and copies
+it with the GPU at unmap.
+
+--- a/src/gallium/drivers/nouveau/nouveau_buffer.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nouveau_buffer.c	2026-11-12 20:58:48.618721720 -0800
+@@ -360,6 +360,44 @@
+    return buf->mm && nouveau_buffer_busy(buf, PIPE_MAP_WRITE);
+ }
+ 
++/* A buffer created as dynamic starts in video memory, where the GPU reads it
++ * fastest but every write mapping goes through a staging copy of the whole
++ * mapped range.  Once the application streams into it (it asks for an
++ * unsynchronized mapping, or replaces content it has already filled in), the
++ * buffer is better off in system memory, where mapping costs nothing.  This
++ * is only done when the mapping leaves no old content to carry over.
++ */
++static inline bool
++nouveau_buffer_should_stream(struct nouveau_screen *screen,
++                             struct nv04_resource *buf, unsigned usage,
++                             const struct pipe_box *box)
++{
++   if (buf->domain != NOUVEAU_BO_VRAM ||
++       buf->base.usage != PIPE_USAGE_DYNAMIC ||
++       !(usage & PIPE_MAP_WRITE) ||
++       (usage & PIPE_MAP_READ))
++      return false;
++   if (!(usage & (PIPE_MAP_UNSYNCHRONIZED | PIPE_MAP_DISCARD_WHOLE_RESOURCE)))
++      return false;
++   if (buf->base.bind & PIPE_BIND_SHARED)
++      return false;
++   if (buf->base.bind &&
++       !(buf->base.bind & screen->vidmem_bindings & screen->sysmem_bindings))
++      return false;
++
++   const bool empty =
++      buf->valid_buffer_range.start >= buf->valid_buffer_range.end;
++
++   /* the first fill of a buffer says nothing about how it will be used */
++   if (usage & PIPE_MAP_DISCARD_WHOLE_RESOURCE)
++      return !empty || (usage & PIPE_MAP_UNSYNCHRONIZED);
++   if (!(usage & PIPE_MAP_DISCARD_RANGE))
++      return false;
++   return empty ||
++          (box->x <= buf->valid_buffer_range.start &&
++           box->x + box->width >= buf->valid_buffer_range.end);
++}
++
+ /* Returns a pointer to a memory area representing a window into the
+  * resource's data.
+  *
+@@ -410,6 +448,23 @@
+    if (usage & PIPE_MAP_WRITE)
+       NOUVEAU_DRV_STAT(nv->screen, buf_transfers_wr, 1);
+ 
++   if (nouveau_buffer_should_stream(nv->screen, buf, usage, box)) {
++      int ref = buf->base.reference.count - 1;
++
++      if (!nouveau_buffer_reallocate(nv->screen, buf, NOUVEAU_BO_GART) &&
++          !nouveau_buffer_allocate(nv->screen, buf, NOUVEAU_BO_VRAM)) {
++         FREE(tx);
++         return NULL;
++      }
++      /* the old content is gone, and with it the copy kept of it */
++      if (buf->data) {
++         align_free(buf->data);
++         buf->data = NULL;
++      }
++      if (ref > 0) /* any references inside context possible ? */
++         nv->invalidate_resource_storage(nv, &buf->base, ref);
++   }
++
+    /* If we are trying to write to an uninitialized range, the user shouldn't
+     * care what was there before. So we can treat the write as if the target
+     * range were being discarded. Furthermore, since we know that even if this
+--- a/src/gallium/drivers/nouveau/nouveau_winsys.h	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nouveau_winsys.h	2026-11-12 20:40:45.548499019 -0800
+@@ -99,6 +99,16 @@
+    simple_mtx_unlock(&ppush->screen->fence.lock);
+ }
+ 
++static inline void
++PUSH_KICK_DETACHED(struct nouveau_pushbuf *push)
++{
++   struct nouveau_pushbuf_priv *ppush = push->user_priv;
++   simple_mtx_lock(&ppush->screen->fence.lock);
++   int ASSERTED ret = nouveau_pushbuf_kick_detached(push);
++   assert(!ret);
++   simple_mtx_unlock(&ppush->screen->fence.lock);
++}
++
+ static inline int
+ PUSH_VAL(struct nouveau_pushbuf *push)
+ {
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_compute.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_compute.c	2026-11-12 20:14:46.074351168 -0800
+@@ -386,7 +386,7 @@
+    struct nvc0_program *cp = nvc0->compprog;
+    int ret;
+ 
+-   simple_mtx_lock(&screen->state_lock);
++   nvc0_stream_begin(nvc0);
+    ret = !nvc0_state_validate_cp(nvc0, ~0);
+    if (ret) {
+       NOUVEAU_ERR("Failed to launch grid !\n");
+@@ -463,8 +463,7 @@
+    nvc0_update_compute_invocations_counter(nvc0, info);
+ 
+ out:
+-   PUSH_KICK(push);
+-   simple_mtx_unlock(&screen->state_lock);
++   nvc0_stream_end(nvc0);
+ }
+ 
+ static void
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_context.c	2026-11-12 20:59:15.642127214 -0800
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_context.c	2026-11-12 20:15:17.052931625 -0800
+@@ -86,7 +86,9 @@
+       nouveau_fence_ref(nvc0->base.fence, (struct nouveau_fence **)fence,
+                         nvc0->base.screen);
+ 
++   nvc0_stream_lock(nvc0);
+    PUSH_KICK(nvc0->base.pushbuf); /* fencing handled in kick_notify */
++   nvc0_stream_unlock(nvc0);
+ 
+    nouveau_context_update_frame_stats(&nvc0->base);
+ }
+@@ -96,6 +98,8 @@
+ {
+    struct nouveau_pushbuf *push = nvc0_context(pipe)->base.pushbuf;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    IMMED_NVC0(push, NVC0_3D(SERIALIZE), 0);
+    IMMED_NVC0(push, NVC0_3D(TEX_CACHE_CTL), 0);
+ }
+@@ -107,6 +111,8 @@
+    struct nouveau_pushbuf *push = nvc0->base.pushbuf;
+    int i, s;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    if (!(flags & ~PIPE_BARRIER_UPDATE))
+       return;
+ 
+@@ -164,6 +170,8 @@
+    int string_words = len / 4;
+    int data_words;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    if (len <= 0)
+       return;
+    string_words = MIN2(string_words, NV04_PFIFO_MAX_PACKET_LEN);
+@@ -240,13 +248,12 @@
+ {
+    struct nvc0_context *nvc0 = nvc0_context(pipe);
+ 
+-   simple_mtx_lock(&nvc0->screen->state_lock);
++   nvc0_stream_lock(nvc0);
+    if (nvc0->screen->cur_ctx == nvc0) {
+       nvc0->screen->cur_ctx = NULL;
+       nvc0->screen->save_state = nvc0->state;
+       nvc0->screen->save_state.tfb = NULL;
+    }
+-   simple_mtx_unlock(&nvc0->screen->state_lock);
+ 
+    if (nvc0->base.pipe.stream_uploader)
+       u_upload_destroy(nvc0->base.pipe.stream_uploader);
+@@ -272,6 +279,11 @@
+    }
+ 
+    nouveau_fence_cleanup(&nvc0->base);
++
++   if (nvc0->screen->stream_ctx == nvc0)
++      nvc0->screen->stream_ctx = NULL;
++   nvc0_stream_unlock(nvc0);
++
+    nouveau_context_destroy(&nvc0->base);
+ }
+ 
+@@ -284,6 +296,7 @@
+       return false;
+    _nouveau_fence_update(context->screen, true);
+ 
++   nvc0->draws_pending = 0;
+    nvc0->state.flushed = true;
+    return true;
+ }
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_context.h	2026-11-12 20:59:15.642556895 -0800
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_context.h	2026-11-12 20:40:45.548975825 -0800
+@@ -184,6 +184,9 @@
+ 
+    struct nvc0_screen *screen;
+ 
++   unsigned stream_depth;  /* nesting of nvc0_stream_lock on this context */
++   unsigned draws_pending; /* draws written since the last submit */
++
+    void (*m2mf_copy_rect)(struct nvc0_context *,
+                           const struct nv50_m2mf_rect *dst,
+                           const struct nv50_m2mf_rect *src,
+@@ -325,6 +328,73 @@
+    return (struct nvc0_context *)pipe;
+ }
+ 
++MUST_CHECK bool nvc0_default_kick_notify(struct nouveau_context *);
++MUST_CHECK bool nvc0_draw_vbo_kick_notify(struct nouveau_context *);
++
++/* Take the screen's command stream for this context without claiming the
++ * hardware: enough for submitting the context's own pushbuf.
++ */
++static inline void
++nvc0_stream_lock(struct nvc0_context *nvc0)
++{
++   if (!nvc0->stream_depth++)
++      simple_mtx_lock(&nvc0->screen->state_lock);
++}
++
++static inline void
++nvc0_stream_unlock(struct nvc0_context *nvc0)
++{
++   assert(nvc0->stream_depth);
++   if (!--nvc0->stream_depth)
++      simple_mtx_unlock(&nvc0->screen->state_lock);
++}
++
++/* Bracket for everything that writes commands.  The first context to write
++ * after another one submits what that one left pending.
++ */
++static inline void
++nvc0_stream_begin(struct nvc0_context *nvc0)
++{
++   struct nvc0_screen *screen = nvc0->screen;
++
++   nvc0_stream_lock(nvc0);
++   if (unlikely(screen->stream_ctx != nvc0)) {
++      struct nvc0_context *prev = screen->stream_ctx;
++
++      if (prev) {
++         prev->base.kick_notify = nvc0_draw_vbo_kick_notify;
++         PUSH_KICK_DETACHED(prev->base.pushbuf);
++         prev->base.kick_notify = nvc0_default_kick_notify;
++      }
++      screen->stream_ctx = nvc0;
++   }
++}
++
++static inline void
++nvc0_stream_end(struct nvc0_context *nvc0)
++{
++   nvc0_stream_unlock(nvc0);
++}
++
++static inline void
++nvc0_stream_scope_end(struct nvc0_context **nvc0)
++{
++   nvc0_stream_end(*nvc0);
++}
++
++static inline struct nvc0_context *
++nvc0_stream_scope_begin(struct nvc0_context *nvc0)
++{
++   nvc0_stream_begin(nvc0);
++   return nvc0;
++}
++
++/* nvc0_stream_begin now, nvc0_stream_end when the enclosing block is left */
++#define NVC0_STREAM_SCOPE(nvc0) \
++   struct nvc0_context *stream_scope_ \
++      __attribute__((cleanup(nvc0_stream_scope_end), unused)) = \
++      nvc0_stream_scope_begin(nvc0)
++
+ static inline unsigned
+ nvc0_shader_stage(unsigned pipe)
+ {
+@@ -369,7 +439,6 @@
+ struct pipe_context *nvc0_create(struct pipe_screen *, void *, unsigned flags);
+ void nvc0_bufctx_fence(struct nvc0_context *, struct nouveau_bufctx *,
+                        bool on_flush);
+-MUST_CHECK bool nvc0_default_kick_notify(struct nouveau_context *);
+ const void *nvc0_get_sample_locations(unsigned);
+ 
+ /* nvc0_draw.c */
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_query.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_query.c	2026-11-12 20:15:17.051350752 -0800
+@@ -48,6 +48,9 @@
+ nvc0_destroy_query(struct pipe_context *pipe, struct pipe_query *pq)
+ {
+    struct nvc0_query *q = nvc0_query(pq);
++
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    q->funcs->destroy_query(nvc0_context(pipe), q);
+ }
+ 
+@@ -55,6 +58,9 @@
+ nvc0_begin_query(struct pipe_context *pipe, struct pipe_query *pq)
+ {
+    struct nvc0_query *q = nvc0_query(pq);
++
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    return q->funcs->begin_query(nvc0_context(pipe), q);
+ }
+ 
+@@ -62,6 +68,9 @@
+ nvc0_end_query(struct pipe_context *pipe, struct pipe_query *pq)
+ {
+    struct nvc0_query *q = nvc0_query(pq);
++
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    q->funcs->end_query(nvc0_context(pipe), q);
+    return true;
+ }
+@@ -71,6 +80,9 @@
+                       bool wait, union pipe_query_result *result)
+ {
+    struct nvc0_query *q = nvc0_query(pq);
++
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    return q->funcs->get_query_result(nvc0_context(pipe), q, wait, result);
+ }
+ 
+@@ -84,6 +96,9 @@
+                                unsigned offset)
+ {
+    struct nvc0_query *q = nvc0_query(pq);
++
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    if (!q->funcs->get_query_result_resource) {
+       assert(!"Unexpected lack of get_query_result_resource");
+       return;
+@@ -106,6 +121,8 @@
+       mode != PIPE_RENDER_COND_NO_WAIT &&
+       mode != PIPE_RENDER_COND_BY_REGION_NO_WAIT;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    if (!pq) {
+       cond = NVC0_3D_COND_MODE_ALWAYS;
+    }
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_screen.c	2026-11-12 20:40:45.562503080 -0800
+@@ -801,6 +801,7 @@
+    pscreen->destroy = nvc0_screen_destroy;
+ 
+    simple_mtx_init(&screen->state_lock, mtx_plain);
++   screen->kick_draws = debug_get_num_option("NVC0_KICK_DRAWS", 128);
+ 
+    ret = nouveau_screen_init(&screen->base, dev);
+    if (ret)
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_screen.h	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_screen.h	2026-11-12 20:14:46.069526764 -0800
+@@ -69,7 +69,15 @@
+ 
+    struct nvc0_context *cur_ctx;
+    struct nvc0_graph_state save_state;
++   /* The channel and its hardware state are shared by all contexts of the
++    * screen.  A context holds state_lock while it writes commands to its
++    * pushbuf or submits it.  stream_ctx is the context whose commands are
++    * not submitted yet; another context submits them before it writes its
++    * own (nvc0_stream_begin), so the channel sees whole runs of one context.
++    */
+    simple_mtx_t state_lock;
++   struct nvc0_context *stream_ctx;
++   unsigned kick_draws; /* submit after this many draws, 0 = only when asked */
+ 
+    int num_occlusion_queries_active;
+ 
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_state.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_state.c	2026-11-12 20:15:17.051754041 -0800
+@@ -627,9 +627,9 @@
+    struct nvc0_context *nvc0 = nvc0_context(pipe);
+    struct nvc0_program *prog = (struct nvc0_program *)hwcso;
+ 
+-   simple_mtx_lock(&nvc0->screen->state_lock);
++   nvc0_stream_lock(nvc0);
+    nvc0_program_destroy(nvc0_context(pipe), prog);
+-   simple_mtx_unlock(&nvc0->screen->state_lock);
++   nvc0_stream_unlock(nvc0);
+ 
+    ralloc_free(prog->nir);
+    FREE(prog);
+@@ -1104,6 +1104,8 @@
+ {
+    struct nvc0_so_target *targ = nvc0_so_target(ptarg);
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    if (*serialize) {
+       *serialize = false;
+       PUSH_SPACE(nvc0_context(pipe)->base.pushbuf, 1);
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_surface.c	2026-11-12 20:59:15.643778648 -0800
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_surface.c	2026-11-12 20:15:17.038638271 -0800
+@@ -216,6 +216,8 @@
+    bool m2mf;
+    unsigned dst_layer = dstz, src_layer = src_box->z;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    nvc0_zcull_forget(nvc0_context(pipe), dst);
+ 
+    if (dst->target == PIPE_BUFFER && src->target == PIPE_BUFFER) {
+@@ -301,6 +303,8 @@
+    struct nv04_resource *res = nv04_resource(sf->base.texture);
+    unsigned z;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    assert(dst->texture->target != PIPE_BUFFER);
+ 
+    if (!PUSH_SPACE(push, 32 + sf->depth))
+@@ -507,6 +511,8 @@
+    enum pipe_format dst_fmt;
+    unsigned width, height, elements;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    assert(res->target == PIPE_BUFFER);
+    assert(nouveau_bo_memtype(buf->bo) == 0);
+ 
+@@ -639,6 +645,8 @@
+    int unk = mt->base.base.target == PIPE_TEXTURE_2D;
+    unsigned z;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    nvc0_zcull_forget(nvc0_context(pipe), dst->texture);
+ 
+    assert(dst->texture->target != PIPE_BUFFER);
+@@ -708,7 +716,7 @@
+    unsigned i, j, k;
+    uint32_t mode = 0;
+ 
+-   simple_mtx_lock(&nvc0->screen->state_lock);
++   nvc0_stream_begin(nvc0);
+ 
+    /* don't need NEW_BLEND, COLOR_MASK doesn't affect CLEAR_BUFFERS */
+    if (!nvc0_state_validate_3d(nvc0, NVC0_NEW_3D_FRAMEBUFFER))
+@@ -800,8 +808,7 @@
+    }
+ 
+ out:
+-   PUSH_KICK(push);
+-   simple_mtx_unlock(&nvc0->screen->state_lock);
++   nvc0_stream_end(nvc0);
+ }
+ 
+ static void
+@@ -810,11 +817,10 @@
+    struct nvc0_context *nvc0 = nvc0_context(pipe);
+    struct nouveau_pushbuf *push = nvc0->base.pushbuf;
+ 
+-   simple_mtx_lock(&nvc0->screen->state_lock);
++   nvc0_stream_begin(nvc0);
+    nvc0_state_validate_3d(nvc0, NVC0_NEW_3D_FRAMEBUFFER);
+    IMMED_NVC0(push, SUBC_3D(0x11fc), 1);
+-   PUSH_KICK(push);
+-   simple_mtx_unlock(&nvc0->screen->state_lock);
++   nvc0_stream_end(nvc0);
+ }
+ 
+ 
+@@ -1736,7 +1742,7 @@
+    if (info->num_window_rectangles > 0 || info->window_rectangle_include)
+       eng3d = true;
+ 
+-   simple_mtx_lock(&nvc0->screen->state_lock);
++   nvc0_stream_begin(nvc0);
+    if (nvc0->screen->num_occlusion_queries_active)
+       IMMED_NVC0(push, NVC0_3D(SAMPLECNT_ENABLE), 0);
+ 
+@@ -1747,8 +1753,7 @@
+ 
+    if (nvc0->screen->num_occlusion_queries_active)
+       IMMED_NVC0(push, NVC0_3D(SAMPLECNT_ENABLE), 1);
+-   PUSH_KICK(push);
+-   simple_mtx_unlock(&nvc0->screen->state_lock);
++   nvc0_stream_end(nvc0);
+ 
+    NOUVEAU_DRV_STAT(&nvc0->screen->base, tex_blit_count, 1);
+ }
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_tex.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_tex.c	2026-11-12 20:15:17.048625131 -0800
+@@ -791,6 +791,8 @@
+                            struct pipe_sampler_view *view,
+                            const struct pipe_sampler_state *sampler)
+ {
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    /* We have to create persistent handles that won't change for these objects
+     * That means that we have to upload them into place and lock them so that
+     * they can't be kicked out later.
+@@ -1351,6 +1353,8 @@
+    struct nvc0_screen *screen = nvc0->screen;
+    int i = screen->img.next, s;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    while (screen->img.entries[i]) {
+       i = (i + 1) & (NVE4_IMG_MAX_HANDLES - 1);
+       if (i == screen->img.next)
+@@ -1420,6 +1424,8 @@
+ gm107_create_image_handle(struct pipe_context *pipe,
+                           const struct pipe_image_view *view)
+ {
++   NVC0_STREAM_SCOPE(nvc0_context(pipe));
++
+    /* GM107+ use TIC handles to reference images. As such, image handles are
+     * just the TIC id.
+     */
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_transfer.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_transfer.c	2026-11-12 20:15:17.042816878 -0800
+@@ -27,6 +27,8 @@
+    uint32_t dy = dst->y;
+    uint32_t exec = (1 << 20);
+ 
++   NVC0_STREAM_SCOPE(nvc0);
++
+    assert(dst->cpp == src->cpp);
+ 
+    nouveau_bufctx_refn(bctx, 0, src->bo, src->domain | NOUVEAU_BO_RD);
+@@ -132,6 +134,8 @@
+    uint32_t src_base = src->base;
+    uint32_t dst_base = dst->base;
+ 
++   NVC0_STREAM_SCOPE(nvc0);
++
+    assert(dst->cpp < ARRAY_SIZE(cpbs) && cpbs[dst->cpp].cs);
+    assert(dst->cpp == src->cpp);
+ 
+@@ -205,6 +209,8 @@
+    uint32_t *src = (uint32_t *)data;
+    unsigned count = (size + 3) / 4;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(&nv->pipe));
++
+    nouveau_bufctx_refn(nvc0->bufctx, 0, dst, domain | NOUVEAU_BO_WR);
+    nouveau_pushbuf_bufctx(push, nvc0->bufctx);
+    PUSH_VAL(push);
+@@ -247,6 +253,8 @@
+    uint32_t *src = (uint32_t *)data;
+    unsigned count = (size + 3) / 4;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(&nv->pipe));
++
+    nouveau_bufctx_refn(nvc0->bufctx, 0, dst, domain | NOUVEAU_BO_WR);
+    nouveau_pushbuf_bufctx(push, nvc0->bufctx);
+    PUSH_VAL(push);
+@@ -286,6 +294,8 @@
+    struct nouveau_pushbuf *push = nv->pushbuf;
+    struct nouveau_bufctx *bctx = nvc0_context(&nv->pipe)->bufctx;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(&nv->pipe));
++
+    nouveau_bufctx_refn(bctx, 0, src, srcdom | NOUVEAU_BO_RD);
+    nouveau_bufctx_refn(bctx, 0, dst, dstdom | NOUVEAU_BO_WR);
+    nouveau_pushbuf_bufctx(push, bctx);
+@@ -324,6 +334,8 @@
+    struct nouveau_pushbuf *push = nv->pushbuf;
+    struct nouveau_bufctx *bctx = nvc0_context(&nv->pipe)->bufctx;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(&nv->pipe));
++
+    nouveau_bufctx_refn(bctx, 0, src, srcdom | NOUVEAU_BO_RD);
+    nouveau_bufctx_refn(bctx, 0, dst, dstdom | NOUVEAU_BO_WR);
+    nouveau_pushbuf_bufctx(push, bctx);
+@@ -580,6 +592,8 @@
+ {
+    struct nouveau_pushbuf *push = nv->pushbuf;
+ 
++   NVC0_STREAM_SCOPE(nvc0_context(&nv->pipe));
++
+    NOUVEAU_DRV_STAT(nv->screen, constbuf_upload_count, 1);
+    NOUVEAU_DRV_STAT(nv->screen, constbuf_upload_bytes, words * 4);
+ 
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_vbo.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_vbo.c	2026-11-12 20:55:01.428272063 -0800
+@@ -562,9 +562,13 @@
+    }
+ }
+ 
+-static bool
++/* Submit without closing the context's current fence: the buffers of the
++ * commands going out stay tied to it until a later submit emits it.
++ */
++bool
+ nvc0_draw_vbo_kick_notify(struct nouveau_context *context)
+ {
++   nvc0_context(&context->pipe)->draws_pending = 0;
+    _nouveau_fence_update(context->screen, true);
+    return true;
+ }
+@@ -874,8 +878,11 @@
+ 
+       PUSH_SPACE_EX(push, 16, 0, pushes + !!buf_count);
+       PUSH_REF1(push, buf->bo, NOUVEAU_BO_RD | buf->domain);
+-      if (buf_count)
++      nvc0_resource_validate(nvc0, buf, NOUVEAU_BO_RD);
++      if (buf_count) {
+          PUSH_REF1(push, buf_count->bo, NOUVEAU_BO_RD | buf_count->domain);
++         nvc0_resource_validate(nvc0, buf_count, NOUVEAU_BO_RD);
++      }
+       PUSH_DATA(push,
+                 NVC0_FIFO_PKHDR_1I(0, macro, 3 + !!buf_count + draws * size));
+       PUSH_DATA(push, nvc0_prim_gl(info->mode));
+@@ -1068,8 +1075,7 @@
+ 
+    unsigned drawid = drawid_offset;
+ 
+-   /* dont wanna start trippin */
+-   simple_mtx_lock(&nvc0->screen->state_lock);
++   nvc0_stream_begin(nvc0);
+ 
+    /* NOTE: caller must ensure that (min_index + index_bias) is >= 0 */
+    if (info->index_bounds_valid) {
+@@ -1143,6 +1149,8 @@
+       }
+ 
+       BCTX_REFN(nvc0->bufctx_3d, 3D_IDX, buf, RD);
++      /* state validation only fences buffers when some state is dirty */
++      nvc0_resource_validate(nvc0, buf, NOUVEAU_BO_RD);
+    }
+ 
+    list_for_each_entry(struct nvc0_resident, resident, &nvc0->tex_head, list) {
+@@ -1167,8 +1175,8 @@
+          drawid++;
+    }
+ 
+-   PUSH_KICK(push);
+-   simple_mtx_unlock(&nvc0->screen->state_lock);
++   if (screen->kick_draws && ++nvc0->draws_pending >= screen->kick_draws)
++      PUSH_KICK(push);
+ 
+    nvc0->base.kick_notify = nvc0_default_kick_notify;
+ 
+@@ -1179,4 +1187,6 @@
+    nouveau_bufctx_reset(nvc0->bufctx_3d, NVC0_BIND_3D_TEXT);
+    nouveau_bufctx_reset(nvc0->bufctx_3d, NVC0_BIND_3D_IDX);
+    nouveau_bufctx_reset(nvc0->bufctx_3d, NVC0_BIND_3D_BINDLESS);
++
++   nvc0_stream_end(nvc0);
+ }
+--- a/src/gallium/drivers/nouveau/nvc0/nve4_compute.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/drivers/nouveau/nvc0/nve4_compute.c	2026-11-12 20:14:46.075102043 -0800
+@@ -810,7 +810,7 @@
+                         resident->flags);
+    }
+ 
+-   simple_mtx_lock(&screen->state_lock);
++   nvc0_stream_begin(nvc0);
+    ret = !nve4_state_validate_cp(nvc0, ~0);
+    if (ret)
+       goto out_unlock;
+@@ -885,8 +885,7 @@
+    nvc0_update_compute_invocations_counter(nvc0, info);
+ 
+ out_unlock:
+-   PUSH_KICK(push);
+-   simple_mtx_unlock(&screen->state_lock);
++   nvc0_stream_end(nvc0);
+ 
+ out:
+    if (ret)
+--- a/src/gallium/winsys/nouveau/drm/nouveau.c	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/winsys/nouveau/drm/nouveau.c	2026-11-12 20:40:45.547816458 -0800
+@@ -1079,6 +1079,10 @@
+    uint32_t *bgn;
+    int bo_next;
+    int bo_nr;
++   /* submitted by nouveau_pushbuf_kick_detached: the buffer contexts on
++    * bctx_list still list their buffers as referenced by the submission
++    */
++   bool bctx_stale;
+    struct nouveau_bo *bos[];
+ };
+ 
+@@ -1224,8 +1228,22 @@
+    return ret;
+ }
+ 
++/* The buffers of every buffer context used since the last submission have
++ * to be referenced again by the next one.
++ */
++static void
++pushbuf_bctx_requeue(struct nouveau_pushbuf_priv *nvpb)
++{
++   list_for_each_entry_safe(struct nouveau_bufctx, bctx, &nvpb->bctx_list, head) {
++      list_splice(&bctx->current, &bctx->pending);
++      list_inithead(&bctx->current);
++      list_delinit(&bctx->head);
++   }
++   nvpb->bctx_stale = false;
++}
++
+ static int
+-pushbuf_flush(struct nouveau_pushbuf *push)
++pushbuf_flush_krec(struct nouveau_pushbuf *push)
+ {
+    struct nouveau_pushbuf_priv *nvpb = nouveau_pushbuf(push);
+    struct nouveau_pushbuf_krec *krec = nvpb->krec;
+@@ -1250,12 +1268,15 @@
+    krec->nr_reloc = 0;
+    krec->nr_push = 0;
+ 
+-   list_for_each_entry_safe(struct nouveau_bufctx, bctx, &nvpb->bctx_list, head) {
+-      list_splice(&bctx->current, &bctx->pending);
+-      list_inithead(&bctx->current);
+-      list_delinit(&bctx->head);
+-   }
++   return ret;
++}
++
++static int
++pushbuf_flush(struct nouveau_pushbuf *push)
++{
++   int ret = pushbuf_flush_krec(push);
+ 
++   pushbuf_bctx_requeue(nouveau_pushbuf(push));
+    return ret;
+ }
+ 
+@@ -1504,6 +1525,9 @@
+    int relocs = bctx ? bctx->relocs * 2: 0;
+    int sref, srel, ret;
+ 
++   if (nvpb->bctx_stale)
++      pushbuf_bctx_requeue(nvpb);
++
+    ret = nouveau_pushbuf_space(push, relocs, relocs, 0);
+    if (ret || bctx == NULL)
+       return ret;
+@@ -1697,6 +1721,22 @@
+    return pushbuf_validate(push, false);
+ }
+ 
++/* Submit a pushbuf from a thread other than the one that fills it, which
++ * may be editing its buffer contexts at this moment.  They are left alone
++ * here and requeued when the pushbuf is next validated or submitted by its
++ * own thread.  The caller makes sure that thread is not writing commands.
++ */
++int
++nouveau_pushbuf_kick_detached(struct nouveau_pushbuf *push)
++{
++   int ret = pushbuf_flush_krec(push);
++
++   nouveau_pushbuf(push)->bctx_stale = true;
++   if (ret)
++      return ret;
++   return nouveau_pushbuf_space(push, 0, 0, 0);
++}
++
+ int
+ nouveau_pushbuf_refn(struct nouveau_pushbuf *push, struct nouveau_pushbuf_refn *refs, int nr)
+ {
+--- a/src/gallium/winsys/nouveau/drm/nouveau.h	2026-10-28 08:17:44.000000000 -0700
++++ b/src/gallium/winsys/nouveau/drm/nouveau.h	2026-11-12 20:41:00.741272549 -0800
+@@ -205,6 +205,7 @@
+ void nouveau_pushbuf_data(struct nouveau_pushbuf *, struct nouveau_bo *, uint64_t offset,
+                           uint64_t length);
+ int nouveau_pushbuf_kick(struct nouveau_pushbuf *);
++int nouveau_pushbuf_kick_detached(struct nouveau_pushbuf *);
+ int nouveau_pushbuf_refn(struct nouveau_pushbuf *, struct nouveau_pushbuf_refn *, int nr);
+ void nouveau_pushbuf_reloc(struct nouveau_pushbuf *, struct nouveau_bo *, uint32_t data,
+                            uint32_t flags, uint32_t vor, uint32_t tor);

@@ -1,0 +1,16 @@
+The built-in widget style compared the whole state flag set with
+State_Horizontal, so a horizontal progress bar that is also enabled or
+active was drawn as a vertical, bottom-up one (the clipboard countdown in
+the status bar).
+
+--- a/src/gui/styles/base/BaseStyle.cpp	2026-10-21 13:21:09.000000000 -0700
++++ b/src/gui/styles/base/BaseStyle.cpp	2026-11-12 20:12:06.059187423 -0800
+@@ -863,7 +863,7 @@
+         {
+             QRect ra = bar->rect;
+             QRect rb = ra;
+-            bool isHorizontal = bar->state == QStyle::State_Horizontal;
++            bool isHorizontal = bar->state & QStyle::State_Horizontal;
+             bool isInverted = bar->invertedAppearance;
+             bool isIndeterminate = bar->minimum == 0 && bar->maximum == 0;
+             bool isForward = !isHorizontal || bar->direction != Qt::RightToLeft;
