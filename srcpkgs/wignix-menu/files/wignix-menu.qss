@@ -1,0 +1,35 @@
+/* Window Maker's look: grey rgb(170,170,170), black outlines, bevelled rows,
+ * white highlight, and the terminal's Terminus face throughout. */
+QWidget { background: #aaaaaa; color: black; font: 16px "Terminus"; }
+/* the bar itself: shaped like a window title bar (light edge above, 1px black
+ * line below) in its own lighter grey, so it reads apart from Window Maker's */
+QWidget#wignixBar { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #dcdcdc, stop:1 #b2b2b2);
+    border-top: 1px solid white; border-bottom: 1px solid black;
+    border-left: 1px solid black; border-right: 1px solid black; }
+QWidget#wignixBar QWidget { background: transparent; }
+QMainWindow, QMenuBar { background: transparent; color: black; }
+QMenuBar::item { background: transparent; padding: 2px 8px; }
+QMenuBar::item:selected { background: white; color: black; }
+QToolButton { background: transparent; color: black; border: none; padding: 2px 6px; }
+QToolButton:hover, QToolButton:pressed, QToolButton:open { background: white; color: black; }
+/* dialog buttons: a bevelled grey block with a black outline */
+QPushButton { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #d2d2d2, stop:1 #8e8e8e);
+    color: black; border: 1px solid black; padding: 3px 18px; min-width: 60px; }
+QPushButton:hover { background: white; }
+QPushButton:pressed { background: #8e8e8e; }
+QPushButton:default { border: 2px solid black; }
+QWidget#wignixBar QMenu, QMenu { background: #aaaaaa; color: black; border: 1px solid black; padding: 0px; }
+QMenu::item { padding: 3px 28px 3px 10px; border-top: 1px solid #cfcfcf; border-bottom: 1px solid #7a7a7a; }
+QMenu::item:selected { background: white; color: black; }
+QMenu::item:disabled { color: #5a5a5a; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #b8b8b8, stop:1 #9a9a9a); }
+QMenu::separator { height: 2px; background: black; margin: 0px; }
+QMenu::right-arrow { width: 10px; }
+QWidget#wignixBar QLineEdit, QLineEdit { background: #c8c8c8; color: black; border: 1px solid black; padding: 2px 4px; }
+QDialog { background: #aaaaaa; }
+/* notices under the bar's right end: the bar's own look in a small panel */
+QFrame#wignixNotice { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #dcdcdc, stop:1 #b2b2b2);
+    border: 1px solid black; border-top: 1px solid white; }
+QFrame#wignixNotice QLabel { background: transparent; }
+QLabel#noticeApp { font: bold 16px "Terminus"; }
+QFrame#wignixNotice QPushButton { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #d2d2d2, stop:1 #8e8e8e);
+    border: 1px solid black; padding: 2px 12px; min-width: 40px; }

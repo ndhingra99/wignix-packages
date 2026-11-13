@@ -1,11 +1,11 @@
 # Template file for 'surf'
 pkgname=surf
 version=2.1
-revision=2
+revision=3
 build_style=gnu-makefile
 hostmakedepends="pkg-config"
 makedepends="libwebkit2gtk41-devel gcr-devel"
-depends="xprop dmenu"
+depends="xprop dmenu tabbed rxvt-unicode curl"
 short_desc="Simple web browser based on WebKit/GTK+"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="MIT"
@@ -13,6 +13,27 @@ homepage="http://surf.suckless.org"
 distfiles="http://dl.suckless.org/surf/$pkgname-$version.tar.gz"
 checksum=72e582920ba25a646203e93c2d2331d87f03037a28894d6c7e99af00ee043257
 
+post_patch() {
+	# Patched defaults: DuckDuckGo for a bare query (Ctrl+g), "g " Google,
+	# "w " Wikipedia; quit on Ctrl+Shift+q rather than a bare q, which would
+	# fire while typing into a page; downloads run in urxvt, not st.
+	vsed -i config.def.h \
+		-e '/^static SearchEngine searchengines\[\] = {/,/^};/c\
+static SearchEngine searchengines[] = {\
+	{ " ",  "https://duckduckgo.com/?q=%s" },\
+	{ "g ", "https://www.google.com/search?q=%s" },\
+	{ "w ", "https://en.wikipedia.org/w/index.php?search=%s" },\
+};' \
+		-e 's/{ 0,\t\t\t GDK_KEY_q,\t quit,/{ MODKEY|GDK_SHIFT_MASK, GDK_KEY_q,      quit,/' \
+		-e 's/{ "st", "-e", "\/bin\/sh", "-c",/{ "urxvt", "-e", "\/bin\/sh", "-c",/'
+	# One tabbed window per user, tracked in /tmp (the script expects ~/tmp).
+	vsed -i surf-open.sh \
+		-e 's|^xidfile="\$HOME/tmp/tabbed-surf.xid"|xidfile="/tmp/tabbed-surf-$(id -u).xid"|'
+}
+
 post_install() {
 	vlicense LICENSE
+	vbin surf-open.sh surf-open
+	vinstall ${FILESDIR}/surf.desktop 644 usr/share/applications
+	vinstall surf.png 644 usr/share/pixmaps
 }

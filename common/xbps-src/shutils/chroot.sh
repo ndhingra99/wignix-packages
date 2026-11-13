@@ -220,13 +220,15 @@ chroot_sync_repodata() {
 		repository=$hostdir/binpkgs/${XBPS_ALT_REPOSITORY}/nonfree
 		repository=$hostdir/binpkgs/${XBPS_ALT_REPOSITORY}/debug
 		!
-        if [ "$XBPS_MACHINE" = "x86_64" ]; then
+        case "$XBPS_MACHINE" in
+        x86_64|x86_64_*)
             cat <<- ! >> $confdir/00-repository-alt-local.conf
 			repository=$hostdir/binpkgs/${XBPS_ALT_REPOSITORY}/multilib/bootstrap
 			repository=$hostdir/binpkgs/${XBPS_ALT_REPOSITORY}/multilib
 			repository=$hostdir/binpkgs/${XBPS_ALT_REPOSITORY}/multilib/nonfree
 			!
-        fi
+            ;;
+        esac
     else
         rm -f $confdir/00-repository-alt-local.conf
     fi

@@ -1,0 +1,1789 @@
+diff -Naur a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt	2026-11-09 22:44:13.719720863 -0800
++++ b/CMakeLists.txt	2026-11-09 22:44:13.749269700 -0800
+@@ -39,10 +39,8 @@
+ find_package(Qt5LinguistTools REQUIRED)
+ find_package(KF5DBusAddons REQUIRED)
+ find_package(KF5WindowSystem REQUIRED)
+-find_package(KF5Baloo REQUIRED)
+ find_package(XCB REQUIRED COMPONENTS xcb xcb-util xcb-damage)
+ find_package(X11 REQUIRED)
+-find_package(PulseAudio)
+ 
+ pkg_check_modules(XCOMPOSITE REQUIRED xcomposite)
+ pkg_check_modules(XDAMAGE REQUIRED xdamage)
+@@ -52,12 +50,6 @@
+ file(GLOB INTERFACES "interfaces/*.h")
+ 
+ add_subdirectory(src)
+-add_subdirectory(plugin-datetime)
+-add_subdirectory(plugin-statusnotifier)
+-add_subdirectory(plugin-volume)
+-add_subdirectory(plugin-windows)
+-# add_subdirectory(plugin-battery)
+-add_subdirectory(Shutdown)
+ 
+ install(FILES ${INTERFACES} DESTINATION ${CMAKE_INSTALL_PREFIX}/Resources/include/menubar)
+ 
+diff -Naur a/src/CMakeLists.txt b/src/CMakeLists.txt
+--- a/src/CMakeLists.txt	2026-11-09 22:44:13.720781585 -0800
++++ b/src/CMakeLists.txt	2026-11-10 15:42:15.172603864 -0800
+@@ -38,6 +38,14 @@
+     qtsingleapplication/qtsingleapplication.cpp
+     qtsingleapplication/qtlocalpeer.cpp
+     thumbnails.cpp
++    networkmenu.h
++    networkmenu.cpp
++    timezonemenu.h
++    timezonemenu.cpp
++    notifications.h
++    notifications.cpp
++    appsmenu.h
++    appsmenu.cpp
+ )
+ 
+ #Create TS_FILES variable that contains all.ts files
+@@ -64,7 +72,6 @@
+ find_package(PkgConfig REQUIRED)
+ find_package(Qt5 COMPONENTS Network REQUIRED)  # probono: For qtsingleapplication
+ find_package(dbusmenu-qt5 REQUIRED)
+-find_package(KF5GlobalAccel REQUIRED)
+ pkg_check_modules(QALCULATE REQUIRED libqalculate)
+ target_include_directories(${TARGET} PUBLIC ${dbusmenu-qt5_INCLUDE_DIRS})
+ 
+@@ -76,8 +83,6 @@
+     Qt5::Network # probono: For qtsingleapplication
+     KF5::DBusAddons
+     KF5::WindowSystem
+-    KF5::Baloo
+-    KF5::GlobalAccel
+     ${X11_LIBRARIES}
+     ${XCOMPOSITE_LDFLAGS}
+     ${XDAMAGE_LIBRARIES}
+@@ -92,9 +97,6 @@
+     target_link_libraries(${TARGET} procstat)
+ endif()
+ 
+-if("${CMAKE_SYSTEM_NAME}" MATCHES "Linux")
+-    target_link_libraries(${TARGET} procps)
+-endif()
+ install(TARGETS ${TARGET} DESTINATION ${CMAKE_INSTALL_PREFIX})
+ install(FILES ${QM_FILES} DESTINATION "${CMAKE_INSTALL_PREFIX}/Resources/translations")
+ 
+diff -Naur a/src/applicationinfo.cpp b/src/applicationinfo.cpp
+--- a/src/applicationinfo.cpp	2026-11-09 22:44:13.720803384 -0800
++++ b/src/applicationinfo.cpp	2026-11-09 23:23:37.049664106 -0800
+@@ -21,7 +21,7 @@
+ #  include <libprocstat.h>
+ #endif
+ #if defined(__linux__)
+-#  include <proc/readproc.h>
++#  include <QFile>
+ #endif
+ #include <QX11Info>
+ 
+@@ -138,28 +138,16 @@
+     procstat_close(prstat);
+ 
+ #elif defined(__linux__)
+-    pid_t pidList[1];
+-    pidList[0] = pid;
+-    PROCTAB *processes = openproc(PROC_PID | PROC_FILLENV, pidList, 1);
+-    proc_t *proc_inf;
+-    proc_inf = readproc(processes, NULL);
+-    while (proc_inf) {
+-        if (proc_inf->environ) {
+-            char *envvar = *proc_inf->environ;
+-            while (envvar) {
+-                char *key = strtok(envvar, "=");
+-                if (key != NULL && strncmp(environmentVariable.toStdString().c_str(), key,
+-                            strlen(environmentVariable))
+-                    == 0) {
+-                    path = QString::fromLocal8Bit(strtok(NULL, "="));
+-                    if (!path.isEmpty())
+-                        return path;
+-                }
+-                proc_inf->environ++;
+-                envvar = *(proc_inf->environ);
++    QFile environ(QString("/proc/%1/environ").arg(pid));
++    if (environ.open(QIODevice::ReadOnly)) {
++        const QList<QByteArray> entries = environ.readAll().split('\0');
++        for (const QByteArray &entry : entries) {
++            if (entry.startsWith(environmentVariable + "=")) {
++                path = QString::fromLocal8Bit(entry.mid(environmentVariable.length() + 1));
++                if (!path.isEmpty())
++                    return path;
+             }
+         }
+-        proc_inf = readproc(processes, NULL);
+     }
+     path = "";
+ #else
+@@ -250,21 +238,12 @@
+ 
+ #endif
+ #if defined(__linux__)
+-        pid_t pidList[1];
+-        pidList[0] = info.pid();
+-        qDebug() << info.pid();
+-        PROCTAB *processes = openproc(PROC_PID | PROC_FILLCOM, pidList, 1);
+-        proc_t *proc_inf;
+-        proc_inf = readproc(processes, NULL);
+-        while (proc_inf) {
+-            if (proc_inf->cmdline) {
+-
+-                path = QString::fromLocal8Bit(*proc_inf->cmdline);
++        QFile cmdline(QString("/proc/%1/cmdline").arg(info.pid()));
++        if (cmdline.open(QIODevice::ReadOnly)) {
++            path = QString::fromLocal8Bit(cmdline.readAll().split('\0').value(0));
++            if (!path.isEmpty())
+                 return path;
+-            }
+-            proc_inf = readproc(processes, NULL);
+         }
+-
+ #endif
+ 
+         qDebug() << "probono: pathForWId returns:" << path;
+diff -Naur a/src/appmenu/appmenumodel.cpp b/src/appmenu/appmenumodel.cpp
+--- a/src/appmenu/appmenumodel.cpp	2026-11-09 22:44:13.720905222 -0800
++++ b/src/appmenu/appmenumodel.cpp	2026-11-10 09:33:06.148981647 -0800
+@@ -757,9 +757,10 @@
+     }
+     QMenuBar *menuBar = qobject_cast<QMenuBar *>(
+             w_parent); /*m_importers[serviceName+menuObjectPath]->menu()->parent());*/
++    /* WigNix: no Search or System entries ahead of the imported menus. */
+     int cnt = menuBar->actions().count();
+     QList<QAction *> remove;
+-    for (int i = 2; i < cnt; i++)
++    for (int i = 0; i < cnt; i++)
+         remove.append(menuBar->actions().at(i));
+     for (QAction *r : remove) {
+         menuBar->removeAction(r);
+diff -Naur a/src/appmenuwidget.cpp b/src/appmenuwidget.cpp
+--- a/src/appmenuwidget.cpp	2026-11-09 22:44:13.721114158 -0800
++++ b/src/appmenuwidget.cpp	2026-11-10 18:55:30.080898594 -0800
+@@ -54,11 +54,9 @@
+ #include <QCryptographicHash>
+ #include <QWindow>
+ #include <QTimer>
+-#include <Baloo/Query>
+ #include <KF5/KWindowSystem/KWindowSystem>
+ #include <KF5/KWindowSystem/KWindowInfo>
+ #include <KF5/KWindowSystem/NETWM>
+-#include <kglobalaccel.h>
+ #include <cmath>
+ #include <QClipboard>
+ #include <QUrl>
+@@ -672,20 +670,15 @@
+     QAction *searchAction = m_systemMenu->addAction(tr("Search"));
+     searchAction->setObjectName("Search"); // Needed for KGlobalAccel global shortcut; becomes
+     // visible in kglobalshortcutsrc
+-    KGlobalAccel::self()->setShortcut(
+-            searchAction, { QKeySequence("Ctrl+Space") },
+-            KGlobalAccel::NoAutoloading); // Set global shortcut; this also becomes editable in
+-    // kglobalshortcutsrc
++    /* WigNix: no KGlobalAccel; its daemon is not part of the system and every
++     * registration blocked start-up waiting for it. */
+     connect(searchAction, &QAction::triggered, this, [searchAction, parent, this]() {
+         qobject_cast<MainWidget *>(parent)->triggerFocusMenu();
+         emit menuAboutToBeImported(); // Stop showing application name upon Command+Space; this gets
+                                       // stopShowingApplicationName called
+     });
+ 
+-    searchAction->setShortcut(QKeySequence(
+-            KGlobalAccel::self()
+-                    ->globalShortcut(qApp->applicationName(), searchAction->objectName())
+-                    .value(0))); // Show the shortcut on the menu item
++    searchAction->setShortcut(QKeySequence("Ctrl+Space"));
+ 
+     m_systemMenu->addSeparator();
+ 
+@@ -698,6 +691,8 @@
+     locationsContainingApps.append(QDir::homePath() + "/bin");
+     locationsContainingApps.append(QDir::homePath() + "/.bin");
+     locationsContainingApps.append("/Applications");
++    locationsContainingApps.append("/usr/share/applications");
++    locationsContainingApps.append("/usr/local/share/applications");
+     locationsContainingApps.removeDuplicates(); // Make unique
+     findAppsInside(locationsContainingApps);
+     m_systemMenu->addSeparator();
+@@ -723,12 +718,16 @@
+     m_systemMenu->addSeparator();
+     */
+ 
++    /* WigNix: power actions go through elogind; logging out ends Window Maker,
++     * which ends the X session. */
++    QAction *sleepAction = m_systemMenu->addAction(tr("Sleep"));
++    connect(sleepAction, &QAction::triggered, this, [] { QProcess::startDetached("loginctl", { "suspend" }); });
+     QAction *restartAction = m_systemMenu->addAction(tr("Restart"));
+-    connect(restartAction, SIGNAL(triggered()), this, SLOT(actionLogout()));
++    connect(restartAction, &QAction::triggered, this, [] { QProcess::startDetached("loginctl", { "reboot" }); });
+     QAction *logoutAction = m_systemMenu->addAction(tr("Log Out"));
+-    connect(logoutAction, SIGNAL(triggered()), this, SLOT(actionLogout()));
++    connect(logoutAction, &QAction::triggered, this, [] { QProcess::startDetached("pkill", { "-x", "-u", qgetenv("USER").constData(), "wmaker" }); });
+     QAction *shutdownAction = m_systemMenu->addAction(tr("Shut Down"));
+-    connect(shutdownAction, SIGNAL(triggered()), this, SLOT(actionLogout()));
++    connect(shutdownAction, &QAction::triggered, this, [] { QProcess::startDetached("loginctl", { "poweroff" }); });
+ }
+ 
+ void AppMenuWidget::searchEditingDone()
+@@ -763,9 +762,9 @@
+         return;
+ 
+     m_searchMenu->setToolTipsVisible(true);
+-    menuBar->addMenu(m_searchMenu);
+-
+-    menuBar->addMenu(m_systemMenu);
++    /* WigNix: no Search button and no System menu on the bar; it shows the
++     * active application's menus only. Both objects stay, as other code
++     * refers to them. */
+ }
+ /*
+ void AppMenuWidget::handleActivated(const QString &name) {
+@@ -958,7 +957,6 @@
+             res->setProperty("path", searchString);
+             connect(res, &QAction::triggered, this, [this, res] {
+                 QProcess p;
+-                p.setProgram("launch");
+                 QString path = res->property("path").toString();
+                 QStringList arguments = QProcess::splitCommand(path);
+                 bool isGraphical = false;
+@@ -993,11 +991,12 @@
+                 // If it is not a graphical application, then run it in a terminal
+                 if (!isGraphical) {
+                     arguments.prepend("-e");
+-                    arguments.prepend("QTerminal"); // FIXME: Would be nice to keep it open;
++                    arguments.prepend("urxvt");
+                     // https://github.com/lxqt/qterminal/issues/1030
+                 }
+-                qDebug() << "Executing:" << p.program(), p.arguments();
++                p.setProgram(arguments.takeFirst());
+                 p.setArguments(arguments);
++                qDebug() << "Executing:" << p.program(), p.arguments();
+                 p.startDetached();
+                 searchLineEdit->setText("");
+                 emit searchLineEdit->textChanged("");
+@@ -1162,85 +1161,6 @@
+         m_searchMenu->addAction(cpy);
+     }
+ 
+-    // probono: Use Baloo API and add baloo search results to the Search menu; see below for a
+-    // rudimentary non-API version
+-    if (searchString != "" && !searchString.startsWith("/")) {
+-        searchResults << m_searchMenu->addSeparator(); // The items in searchResults get removed
+-                                                       // when search results change
+-        Baloo::Query query;
+-        query.setSearchString(searchString);
+-        query.setLimit(21);
+-        Baloo::ResultIterator iter = query.exec();
+-        int i = 0;
+-        bool showMore = false;
+-        while (iter.next()) {
+-            i++;
+-            if (i == query.limit()) {
+-                showMore = true;
+-                break;
+-            }
+-            QMimeType mimeType;
+-            mimeType = mimeDatabase.mimeTypeForFile(QFileInfo(iter.filePath()));
+-            QAction *res = new QAction();
+-            res->setText(iter.filePath().split("/").last());
+-            res->setToolTip(iter.filePath());
+-
+-            // If it is an application, add it to the menu using the application's icon
+-            if (iter.filePath().toLower().endsWith(".desktop")
+-                || iter.filePath().toLower().endsWith(".app")
+-                || iter.filePath().toLower().endsWith(".appdir")
+-                || iter.filePath().toLower().endsWith(".appimage")) {
+-                addAppToMenu(iter.filePath(), m_searchMenu);
+-                continue;
+-            }
+-
+-            // If it is a file that has the executable bit set, also add it to the menu
+-            if (QFileInfo(iter.filePath()).isExecutable()
+-                && not QFileInfo(iter.filePath()).isDir()) {
+-                addAppToMenu(iter.filePath(), m_searchMenu);
+-                continue;
+-            }
+-
+-            // If there is a thumbnail, show it
+-            QString IconCand =
+-                    Thumbnail(QDir(iter.filePath()).absolutePath(), QCryptographicHash::Md5,
+-                              Thumbnail::ThumbnailSizeNormal, nullptr)
+-                            .getIconPath();
+-            // qDebug() << "#   ############################### thumbnail for" <<
+-            // QDir(iter.filePath()).absolutePath();
+-            if (QFileInfo::exists(IconCand) == true) {
+-                // qDebug() << "#   Found thumbnail" << IconCand;
+-                res->setIcon(QIcon(IconCand));
+-            } else {
+-                // TODO: Request thumbnail;
+-                // https://github.com/KDE/kio-extras/blob/master/thumbnail/thumbnail.cpp qDebug() <<
+-                // "#   Did not find thumbnail" << IconCand << "TODO: Request it from thumbnailer";
+-                QIcon icon = QIcon::fromTheme(mimeType.iconName());
+-                res->setIcon(icon);
+-            }
+-
+-            res->setIconVisibleInMenu(true);
+-            res->setProperty("path", iter.filePath());
+-            connect(res, &QAction::triggered, this, [this, res] {
+-                openPath(res);
+-                searchLineEdit->setText("");
+-                emit searchLineEdit->textChanged("");
+-                m_searchMenu->close();
+-            });
+-
+-            m_searchMenu->addAction(res);
+-            searchResults
+-                    << res; // The items in searchResults get removed when search results change
+-        }
+-
+-        if (showMore) {
+-            QAction *a = new QAction();
+-            searchResults << a; // The items in searchResults get removed when search results change
+-            a->setText("...");
+-            a->setDisabled(true);
+-            m_searchMenu->addAction(a);
+-        }
+-    }
+ 
+     /*
+         // probono: query baloosearch and add baloo search results to the Search menu; see above for
+@@ -1330,9 +1250,11 @@
+         // This clears the menu in case it has no entries
+         // probono: If no menus are available, we insert fallback ones
+ 
++        /* WigNix: the bar has no Search or System entries, so every entry is
++         * either imported or a fallback and all of them go. */
+         int cnt = m_menuBar->actions().count();
+         QList<QAction *> remove;
+-        for (int i = 2; i < cnt; i++) {
++        for (int i = 0; i < cnt; i++) {
+             remove.append(m_menuBar->actions().at(i));
+         }
+         for (QAction *r : remove) {
+@@ -1342,89 +1264,8 @@
+         emit menuAboutToBeImported(); // misnomer there is no menu
+         m_appMenuModel->invalidateMenu();
+ 
+-        qDebug() << "No menus are available. Insert fallback ones";
+-
+-        // Add fallback menus
+-        // for applications that did not send menus
+-        WId winId = KWindowSystem::activeWindow();
+-        KWindowInfo info(winId, NET::WMPid | NET::WMWindowType);
+-        QMenu *fallbackFileMenu = this->m_menuBar->addMenu(tr("File"));
+-        QAction *closeAction = new QAction(tr("Close"));
+-        closeAction->setShortcut(QKeySequence("Ctrl+W"));
+-        closeAction->setObjectName("close");
+-        // Register as a global shortcut that cannot be overridden by the application
+-        KGlobalAccel::self()->setShortcut(closeAction, QList<QKeySequence>(),
+-                                          KGlobalAccel::NoAutoloading);
+-        connect(closeAction, &QAction::triggered, [=]() {
+-            // Simulate sending Alt+F4 to the application
+-            QKeyEvent *event = new QKeyEvent(QEvent::KeyPress, Qt::Key_F4, Qt::AltModifier);
+-            QCoreApplication::sendEvent(QApplication::focusWidget(), event);
+-        });
+-        fallbackFileMenu->addAction(closeAction);
+-        fallbackFileMenu->addSeparator();
+-        QAction *quitAction = new QAction(tr("Quit"));
+-        quitAction->setShortcut(QKeySequence("Ctrl+Q"));
+-        quitAction->setObjectName("quit");
+-        // Register as a global shortcut that cannot be overridden by the application
+-        KGlobalAccel::self()->setShortcut(quitAction, QList<QKeySequence>(),
+-                                          KGlobalAccel::NoAutoloading);
+-        connect(quitAction, &QAction::triggered, [=]() {
+-            QWidget *w = QApplication::focusWidget();
+-            kill(info.pid(), SIGINT);
+-            QKeyEvent *event = new QKeyEvent(QEvent::KeyPress, Qt::Key_F4, Qt::AltModifier);
+-            QCoreApplication::sendEvent(w, event);
+-        });
+-
+-        fallbackFileMenu->addAction(quitAction);
+-
+-        QMenu *fallbackEditMenu = m_menuBar->addMenu(tr("Edit"));
+-        QAction *undoAction = new QAction(tr("Undo"));
+-        undoAction->setShortcut(QKeySequence("Ctrl+Z"));
+-        connect(undoAction, &QAction::triggered, [=]() {
+-            QProcess::startDetached("xdotool", { "getactivewindow", "key", "ctrl+z" });
+-            /* FIXME:
+-                  * This would be the better way, but getting: undefined symbol:
+-               xcb_key_symbols_get_keycode xcb_connection_t *c = QX11Info::connection(); const
+-               xcb_window_t w = QX11Info::appRootWindow(); const Display *dpy = XOpenDisplay(NULL);
+-                 const xcb_keysym_t sym_z = XStringToKeysym("z");
+-                 const xcb_keysym_t sym_x = XStringToKeysym("x");
+-                 const xcb_keysym_t sym_c = XStringToKeysym("c");
+-                 const xcb_keysym_t sym_v = XStringToKeysym("v");
+-                 constexpr xcb_keysym_t ctrl = 0xffe3;
+-                 xcb_key_symbols_t *syms = xcb_key_symbols_alloc(c);
+-                 auto getCode = [syms](int code) {
+-                     xcb_keycode_t *keyCodes = xcb_key_symbols_get_keycode(syms, code);
+-                     const xcb_keycode_t ret = keyCodes[0];
+-                     free(keyCodes);
+-                     return ret;
+-                 };
+-                 xcb_test_fake_input(c, XCB_KEY_PRESS, getCode(ctrl), XCB_CURRENT_TIME, XCB_NONE, 0,
+-               0, 0); xcb_test_fake_input(c, XCB_KEY_PRESS, getCode(sym_c), XCB_CURRENT_TIME,
+-               XCB_NONE, 0, 0, 0); xcb_test_fake_input(c, XCB_KEY_RELEASE, getCode(sym_c),
+-               XCB_CURRENT_TIME, XCB_NONE, 0, 0, 0); xcb_test_fake_input(c, XCB_KEY_RELEASE,
+-               getCode(ctrl), XCB_CURRENT_TIME, XCB_NONE, 0, 0, 0); xcb_flush(c);
+-                 */
+-        });
+-        fallbackEditMenu->addAction(undoAction);
+-        fallbackEditMenu->addSeparator();
+-        QAction *cutAction = new QAction(tr("Cut"));
+-        cutAction->setShortcut(QKeySequence("Ctrl+X"));
+-        connect(cutAction, &QAction::triggered, [=]() {
+-            QProcess::startDetached("xdotool", { "getactivewindow", "key", "ctrl+x" });
+-        });
+-        QAction *copyAction = new QAction(tr("Copy"));
+-        copyAction->setShortcut(QKeySequence("Ctrl+C"));
+-        connect(copyAction, &QAction::triggered, [=]() {
+-            QProcess::startDetached("xdotool", { "getactivewindow", "key", "ctrl+c" });
+-        });
+-        QAction *pasteAction = new QAction(tr("Paste"));
+-        pasteAction->setShortcut(QKeySequence("Ctrl+V"));
+-        connect(pasteAction, &QAction::triggered, [=]() {
+-            QProcess::startDetached("xdotool", { "getactivewindow", "key", "ctrl+v" });
+-        });
+-        fallbackEditMenu->addAction(cutAction);
+-        fallbackEditMenu->addAction(copyAction);
+-        fallbackEditMenu->addAction(pasteAction);
++        /* WigNix: the bar has no menus of its own; it stays empty for an
++         * application that exports none. */
+     }
+ }
+ 
+@@ -1589,7 +1430,10 @@
+                        QStringList({ QUrl::fromLocalFile(pathToBeLaunched).toEncoded() }),
+                        ""); // Need URL here!
+     } else {
+-        QProcess::startDetached("launch", { pathToBeLaunched });
++        if (pathToBeLaunched.endsWith(".desktop"))
++            QProcess::startDetached("gio", { "launch", pathToBeLaunched });
++        else
++            QProcess::startDetached(pathToBeLaunched, {});
+     }
+ }
+ 
+@@ -1606,16 +1450,10 @@
+                        QStringList({ QUrl::fromLocalFile(pathToBeLaunched).toEncoded() }),
+                        ""); // Need URL here!
+     } else {
+-        QProcess p;
+-        p.setArguments({ pathToBeLaunched });
+-        if (pathToBeLaunched.endsWith(".app") || pathToBeLaunched.endsWith(".AppDir")
+-            || pathToBeLaunched.endsWith(".AppImage")) {
+-            p.setProgram("launch");
+-            p.startDetached();
+-        } else {
+-            p.setProgram("open");
+-            p.startDetached();
+-        }
++        if (pathToBeLaunched.endsWith(".desktop"))
++            QProcess::startDetached("gio", { "launch", pathToBeLaunched });
++        else
++            QProcess::startDetached("xdg-open", { pathToBeLaunched });
+     }
+ }
+ 
+@@ -1636,13 +1474,13 @@
+ void AppMenuWidget::actionShortcuts()
+ {
+     qDebug() << "actionShortcuts() called";
+-    QProcess::startDetached("lxqt-config-globalkeyshortcuts");
++    QProcess::startDetached("WPrefs", {});
+ }
+ 
+ void AppMenuWidget::actionSound()
+ {
+     qDebug() << "actionSound() called";
+-    QProcess::startDetached("dsbmixer");
++    QProcess::startDetached("urxvt", { "-e", "alsamixer" });
+ }
+ */
+ 
+diff -Naur a/src/appsmenu.cpp b/src/appsmenu.cpp
+--- a/src/appsmenu.cpp	1969-12-31 16:00:00.000000000 -0800
++++ b/src/appsmenu.cpp	2026-11-10 12:15:37.501941720 -0800
+@@ -0,0 +1,123 @@
++/* WigNix: see appsmenu.h. */
++#include "appsmenu.h"
++#include <QApplication>
++#include <QEvent>
++
++#include <QDir>
++#include <QFile>
++#include <QFont>
++#include <QMap>
++#include <QProcess>
++#include <QRegularExpression>
++#include <QTextStream>
++
++AppsMenu::AppsMenu(QWidget *parent) : QToolButton(parent), m_menu(new QMenu(this))
++{
++    setText(QStringLiteral("Menu"));
++    QFont f = font();
++    f.setBold(true);
++    setFont(f);
++    setAutoRaise(true);
++    setPopupMode(QToolButton::InstantPopup);
++    setToolButtonStyle(Qt::ToolButtonTextOnly);
++    setMenu(m_menu);
++    connect(m_menu, &QMenu::aboutToHide, this, [this] {
++        /* the button would otherwise keep its hover look until the pointer returns */
++        setAttribute(Qt::WA_UnderMouse, false);
++        QEvent leave(QEvent::Leave);
++        QApplication::sendEvent(this, &leave);
++        update();
++    });
++    connect(m_menu, &QMenu::aboutToShow, this, &AppsMenu::rebuild);
++}
++
++/* the first known main category wins, as in wmmenugen */
++static QString categoryTitle(const QString &categories)
++{
++    static const struct { const char *key; const char *title; } table[] = {
++        { "AudioVideo", "Audio && Video" }, { "Audio", "Audio" }, { "Video", "Video" },
++        { "Development", "Development" }, { "Education", "Education" }, { "Game", "Games" },
++        { "Graphics", "Graphics" }, { "Network", "Network" }, { "Office", "Office" },
++        { "Science", "Science" }, { "Settings", "Settings" }, { "System", "System" },
++        { "Utility", "Utilities" },
++    };
++    const QStringList cats = categories.split(QLatin1Char(';'), Qt::SkipEmptyParts);
++    for (const QString &c : cats)
++        for (const auto &t : table)
++            if (c == QLatin1String(t.key))
++                return QString::fromLatin1(t.title);
++    return QStringLiteral("Other");
++}
++
++void AppsMenu::rebuild()
++{
++    m_menu->clear();
++    QMap<QString, QMap<QString, QPair<QString, bool>>> groups; /* category -> name -> (exec, terminal) */
++    const QStringList dirs = { QStringLiteral("/usr/share/applications"), QStringLiteral("/usr/local/share/applications"),
++                               QDir::homePath() + QStringLiteral("/.local/share/applications") };
++    for (const QString &dir : dirs) {
++        const QStringList files = QDir(dir).entryList({ QStringLiteral("*.desktop") }, QDir::Files);
++        for (const QString &file : files) {
++            QFile f(dir + QLatin1Char('/') + file);
++            if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
++                continue;
++            QTextStream in(&f);
++            bool entry = false, display = true, terminal = false, application = false;
++            QString name, exec, categories;
++            while (!in.atEnd()) {
++                const QString line = in.readLine().trimmed();
++                if (line.startsWith(QLatin1Char('['))) {
++                    if (entry)
++                        break;
++                    entry = (line == QLatin1String("[Desktop Entry]"));
++                    continue;
++                }
++                if (!entry || line.isEmpty() || line.startsWith(QLatin1Char('#')))
++                    continue;
++                const int eq = line.indexOf(QLatin1Char('='));
++                if (eq < 0)
++                    continue;
++                const QString key = line.left(eq).trimmed(), value = line.mid(eq + 1).trimmed();
++                if (key == QLatin1String("Name") && name.isEmpty())
++                    name = value;
++                else if (key == QLatin1String("Exec"))
++                    exec = value;
++                else if (key == QLatin1String("Categories"))
++                    categories = value;
++                else if (key == QLatin1String("Type"))
++                    application = (value == QLatin1String("Application"));
++                else if ((key == QLatin1String("NoDisplay") || key == QLatin1String("Hidden")) && value == QLatin1String("true"))
++                    display = false;
++                else if (key == QLatin1String("Terminal"))
++                    terminal = (value == QLatin1String("true"));
++            }
++            if (!application || !display || name.isEmpty() || exec.isEmpty())
++                continue;
++            groups[categoryTitle(categories)].insert(name, qMakePair(exec, terminal));
++        }
++    }
++    for (auto g = groups.constBegin(); g != groups.constEnd(); ++g) {
++        QMenu *sub = m_menu->addMenu(g.key());
++        for (auto a = g.value().constBegin(); a != g.value().constEnd(); ++a) {
++            const QString exec = a.value().first;
++            const bool terminal = a.value().second;
++            QAction *act = sub->addAction(a.key());
++            connect(act, &QAction::triggered, this, [exec, terminal] { launch(exec, terminal); });
++        }
++    }
++    if (groups.isEmpty()) {
++        QAction *none = m_menu->addAction(tr("No applications found"));
++        none->setEnabled(false);
++    }
++}
++
++void AppsMenu::launch(const QString &exec, bool terminal)
++{
++    QString cmd = exec;
++    cmd.remove(QRegularExpression(QStringLiteral("%[fFuUdDnNickvm]")));
++    cmd = cmd.simplified();
++    if (terminal)
++        QProcess::startDetached(QStringLiteral("urxvt"), { QStringLiteral("-e"), QStringLiteral("sh"), QStringLiteral("-c"), cmd });
++    else
++        QProcess::startDetached(QStringLiteral("sh"), { QStringLiteral("-c"), cmd });
++}
+diff -Naur a/src/appsmenu.h b/src/appsmenu.h
+--- a/src/appsmenu.h	1969-12-31 16:00:00.000000000 -0800
++++ b/src/appsmenu.h	2026-11-10 10:20:22.651705275 -0800
+@@ -0,0 +1,19 @@
++/* WigNix: the bold "Menu" at the left end of the bar: every application with
++ * a desktop file, grouped the way the Window Maker root menu groups them,
++ * available whatever window is active. */
++#pragma once
++
++#include <QToolButton>
++#include <QMenu>
++
++class AppsMenu : public QToolButton
++{
++    Q_OBJECT
++public:
++    explicit AppsMenu(QWidget *parent = nullptr);
++
++private:
++    QMenu *m_menu;
++    void rebuild();
++    static void launch(const QString &exec, bool terminal);
++};
+diff -Naur a/src/mainwidget.cpp b/src/mainwidget.cpp
+--- a/src/mainwidget.cpp	2026-11-09 22:44:13.721357049 -0800
++++ b/src/mainwidget.cpp	2026-11-10 12:23:43.259599976 -0800
+@@ -18,6 +18,9 @@
+  */
+ 
+ #include "mainwidget.h"
++#include "networkmenu.h"
++#include "timezonemenu.h"
++#include "appsmenu.h"
+ #include "extensionwidget.h"
+ 
+ #include <QMouseEvent>
+@@ -79,6 +82,8 @@
+     QHBoxLayout *layout = new QHBoxLayout;
+     layout->setAlignment(Qt::AlignCenter); // Center QHBoxLayout vertically
+ 
++    /* WigNix: the global applications menu at the left end of the bar. */
++    layout->addWidget(new AppsMenu(this), 0, Qt::AlignLeft | Qt::AlignVCenter);
+     layout->addWidget(m_appMenuWidget); // Main menu including Action Search
+ 
+     layout->addWidget(statusnotifierWidget); // Tray applications
+@@ -88,10 +93,19 @@
+     // layout->addSpacing(6);
+ 
+     layout->addWidget(windowsWidget);
++    /* WigNix: network interface menus, pushed to the right edge of the bar. */
++    layout->addStretch(1);
++    layout->addWidget(new NetworkMenus(this), 0, Qt::AlignRight | Qt::AlignVCenter);
++    /* WigNix: the time zone switcher is the last thing on the bar. */
++    layout->addWidget(new TimezoneMenu(this), 0, Qt::AlignRight | Qt::AlignVCenter);
+     // layout->addSpacing(5); // Right edge of the screen
+ 
+     layout->setContentsMargins(0, 0, 0, 0);
+     setLayout(layout);
++    /* WigNix: the stylesheet draws the bar's gradient and bevel on this widget;
++     * a QWidget subclass paints a stylesheet background only with this attribute. */
++    setObjectName(QStringLiteral("wignixBar"));
++    setAttribute(Qt::WA_StyledBackground, true);
+     setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Minimum);
+     loadModules();
+     m_layout = layout;
+diff -Naur a/src/mainwindow.cpp b/src/mainwindow.cpp
+--- a/src/mainwindow.cpp	2026-11-09 22:44:13.721426901 -0800
++++ b/src/mainwindow.cpp	2026-11-10 15:42:15.172741660 -0800
+@@ -20,10 +20,12 @@
+ 
+ #include "applicationinfo.h"
+ #include "mainwindow.h"
++#include "notifications.h"
+ #include <QApplication>
+ #include <QHBoxLayout>
+ #include <QScreen>
+ #include <QPainter>
++#include <QResizeEvent>
+ #include <QPainterPath>
+ #include <QDebug>
+ #include <QApplication>
+@@ -56,6 +58,7 @@
+     layout->addSpacing(
+             7); // Left screen edge; if space is too small, blue box overlaps rounded corner
+     layout->addWidget(m_MainWidget);
++    m_MainWidget->installEventFilter(this);
+ 
+     applicationStartingLabel->hide();
+     // TODO: Instead of having applicationStartingLabel here, we might want to make it a part of
+@@ -91,11 +94,15 @@
+     // Can be inspected with: xwininfo -wm, it contains "Window type: Kde Net Wm Window Type
+     // Topmenu" This should allow e.g., picom to set different settings regarding shadows and
+     // transparency
+-    KWindowSystem::setType(winId(), NET::TopMenu);
++    /* WigNix: a dock-type window, which Window Maker keeps undecorated, on every
++     * workspace, unfocused and out of the icon row. */
++    KWindowSystem::setType(winId(), NET::Dock);
+ 
+     // TODO:
+     // Call this when the user sets the primary display via xrandr
+     initSize();
++    /* WigNix: the bar serves the session's desktop notifications. */
++    new NotificationServer(this);
+ 
+     // subscribe to changes on our display like if we change the screen resolution, orientation
+     // etc..
+@@ -143,44 +150,9 @@
+     connect(periodicalCheckTimer, &QTimer::timeout, this, &MainWindow::checkPeriodically);
+     periodicalCheckTimer->start();
+ 
+-    // Warn if SUDO_ASKPASS environment variable is missing
+-    if (!QProcessEnvironment().systemEnvironment().contains("SUDO_ASKPASS")) {
+-        QMessageBox::warning(nullptr, " ",
+-                             tr("The SUDO_ASKPASS environment variable is missing. The system is "
+-                                "not configured correctly."));
+-    }
+-
+-    // Warn if UBUNTU_MENUPROXY environment variable is not set to "1"
+-    if (QProcessEnvironment().systemEnvironment().value("UBUNTU_MENUPROXY") != "1") {
+-        QMessageBox::warning(nullptr, " ",
+-                             tr("The UBUNTU_MENUPROXY environment variable is not set to \"1\". "
+-                                "The system is not configured correctly."));
+-    }
+-
+-    // Warn if GTK_MODULES environment variable does not contain "appmenu-gtk-module"
+-    if (!QProcessEnvironment()
+-                        .systemEnvironment()
+-                        .value("GTK_MODULES")
+-                        .contains("appmenu-gtk-module")) {
+-        QMessageBox::warning(nullptr, " ",
+-                             tr("The GTK_MODULES environment variable does not contain "
+-                                "\"appmenu-gtk-module\". The system is not configured correctly."));
+-    }
+-
+-    // Warn if QT_QPA_PLATFORMTHEME environment variable is not set to "panda" or "kde"
+-    if (QProcessEnvironment().systemEnvironment().value("QT_QPA_PLATFORMTHEME") != "panda"
+-               && QProcessEnvironment().systemEnvironment().value("QT_QPA_PLATFORMTHEME") != "kde") {
+-        QMessageBox::warning(nullptr, " ",
+-                             tr("The QT_QPA_PLATFORMTHEME environment variable is not set to "
+-                                "\"panda\" or \"kde\". The system is not configured correctly."));
+-    }
+-
+-    // Warn if XDG_SESSION_TYPE environment variable is not set to "x11"
+-    if (QProcessEnvironment().systemEnvironment().value("XDG_SESSION_TYPE") != "x11") {
+-        QMessageBox::warning(nullptr, " ",
+-                             tr("The XDG_SESSION_TYPE environment variable is not set to \"x11\". "
+-                                "The system is not configured correctly."));
+-    }
++    /* WigNix: the session exports GTK_MODULES and UBUNTU_MENUPROXY itself, so
++     * no start-up warnings about SUDO_ASKPASS, the Qt platform theme or the
++     * session type; they only hid the bar behind dialogs. */
+ }
+ 
+ MainWindow::~MainWindow()
+@@ -267,13 +239,36 @@
+     QWidget::paintEvent(e);
+ }
+ 
++/* WigNix: the window is only the styled bar; the strips beside it are cut
++ * away with a shape mask so the wallpaper shows there. */
++void MainWindow::fitMask()
++{
++    if (m_MainWidget)
++        setMask(QRegion(m_MainWidget->geometry()));
++}
++
++void MainWindow::resizeEvent(QResizeEvent *e)
++{
++    QFrame::resizeEvent(e);
++    fitMask();
++}
++
++bool MainWindow::eventFilter(QObject *o, QEvent *e)
++{
++    if (o == m_MainWidget && (e->type() == QEvent::Resize || e->type() == QEvent::Move))
++        fitMask();
++    return QFrame::eventFilter(o, e);
++}
++
+ void MainWindow::initSize()
+ {
+     QRect primaryRect = qApp->primaryScreen()->geometry();
+ 
+     setFixedWidth(primaryRect.width());
+ 
+-    setFixedHeight(m_MainWidget->sizeHint().height()); // Set height of the overall Menu application
++    /* WigNix: with no entries of its own the bar's size hint is empty before an
++     * application registers a menu, and X will not map a window of height 0. */
++    setFixedHeight(qMax(m_MainWidget->sizeHint().height(), fontMetrics().height() + 10));
+ 
+     // move this to the active screen and xrandr position
+     move(qApp->primaryScreen()->geometry().x(), qApp->primaryScreen()->geometry().y());
+diff -Naur a/src/mainwindow.h b/src/mainwindow.h
+--- a/src/mainwindow.h	2026-11-09 22:44:13.721454324 -0800
++++ b/src/mainwindow.h	2026-11-10 12:28:31.197081971 -0800
+@@ -39,6 +39,9 @@
+ 
+ protected:
+     void paintEvent(QPaintEvent *e) override;
++    void resizeEvent(QResizeEvent *e) override;
++    bool eventFilter(QObject *o, QEvent *e) override;
++    void fitMask();
+ 
+ private:
+     void initSize();
+diff -Naur a/src/networkmenu.cpp b/src/networkmenu.cpp
+--- a/src/networkmenu.cpp	1969-12-31 16:00:00.000000000 -0800
++++ b/src/networkmenu.cpp	2026-11-10 18:55:30.081183291 -0800
+@@ -0,0 +1,438 @@
++/* WigNix: see networkmenu.h. */
++#include "networkmenu.h"
++
++#include <QHBoxLayout>
++#include <QProcess>
++#include <QDir>
++#include <QFile>
++#include <QDialog>
++#include <QFormLayout>
++#include <QLineEdit>
++#include <QRadioButton>
++#include <QDialogButtonBox>
++#include <QInputDialog>
++#include <QMessageBox>
++#include <QLabel>
++#include <QRegularExpression>
++#include <QDateTime>
++#include <QVBoxLayout>
++#include <QPushButton>
++#include <QEvent>
++#include <QApplication>
++#include <algorithm>
++
++static const char *HELPER = "/usr/lib/wignix-menu/wignix-netconf";
++static const int MAX_NETWORKS = 28;
++
++NetworkMenus::NetworkMenus(QWidget *parent) : QWidget(parent), m_timer(new QTimer(this))
++{
++    QHBoxLayout *layout = new QHBoxLayout(this);
++    layout->setContentsMargins(0, 0, 4, 0);
++    layout->setSpacing(2);
++    connect(m_timer, &QTimer::timeout, this, &NetworkMenus::refresh);
++    m_timer->start(10000);
++    refresh();
++}
++
++QStringList NetworkMenus::interfaces() const
++{
++    QStringList out;
++    const QStringList all = QDir(QStringLiteral("/sys/class/net")).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
++    for (const QString &name : all) {
++        if (name == QLatin1String("lo") || name.startsWith(QLatin1String("sit")) || name.startsWith(QLatin1String("dummy")))
++            continue;
++        /* VPN tunnels are not the user's links: no button for WireGuard */
++        QFile uevent(QStringLiteral("/sys/class/net/") + name + QStringLiteral("/uevent"));
++        if (uevent.open(QIODevice::ReadOnly) && QString::fromLatin1(uevent.readAll()).contains(QLatin1String("DEVTYPE=wireguard")))
++            continue;
++        out << name;
++    }
++    return out;
++}
++
++bool NetworkMenus::isWireless(const QString &iface) const
++{
++    return QDir(QStringLiteral("/sys/class/net/") + iface + QStringLiteral("/wireless")).exists();
++}
++
++QString NetworkMenus::operstate(const QString &iface) const
++{
++    QFile f(QStringLiteral("/sys/class/net/") + iface + QStringLiteral("/operstate"));
++    if (!f.open(QIODevice::ReadOnly))
++        return QString();
++    return QString::fromLatin1(f.readAll()).trimmed();
++}
++
++QString NetworkMenus::address(const QString &iface) const
++{
++    QProcess p;
++    p.start(QStringLiteral("ip"), { QStringLiteral("-o"), QStringLiteral("-4"), QStringLiteral("addr"), QStringLiteral("show"), QStringLiteral("dev"), iface });
++    p.waitForFinished(2000);
++    const QString out = QString::fromLocal8Bit(p.readAllStandardOutput());
++    QRegularExpression re(QStringLiteral("inet (\\S+)"));
++    QRegularExpressionMatch m = re.match(out);
++    return m.hasMatch() ? m.captured(1) : QString();
++}
++
++QString NetworkMenus::wpa(const QString &iface, const QStringList &args, bool *ok) const
++{
++    QProcess p;
++    p.start(QStringLiteral("wpa_cli"), QStringList{ QStringLiteral("-i"), iface } + args);
++    p.waitForFinished(5000);
++    const QString out = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
++    if (ok)
++        *ok = p.exitCode() == 0 && !out.startsWith(QLatin1String("FAIL"));
++    return out;
++}
++
++void NetworkMenus::refresh()
++{
++    const QStringList names = interfaces();
++    int nw = 0, ne = 0;
++    for (const QString &name : names) {
++        if (isWireless(name)) {
++            nw++;
++            m_wifiNames.insert(name, nw == 1 ? QStringLiteral("WiFi") : QStringLiteral("WiFi %1").arg(nw));
++        } else {
++            ne++;
++            m_etherNames.insert(name, QStringLiteral("Ether%1").arg(ne));
++        }
++    }
++    for (const QString &name : names) {
++        if (!m_ifaces.contains(name)) {
++            Iface i;
++            i.wireless = isWireless(name);
++            i.button = new QToolButton(this);
++            i.button->setPopupMode(QToolButton::InstantPopup);
++            i.button->setAutoRaise(true);
++            i.button->setToolButtonStyle(Qt::ToolButtonTextOnly);
++            i.menu = new QMenu(i.button);
++            i.button->setMenu(i.menu);
++            i.scanTimer = new QTimer(this);
++            i.scanning = nullptr;
++            i.anchor = nullptr;
++            i.spin = 0;
++            i.ticks = 0;
++            i.lastScan = 0;
++            connect(i.scanTimer, &QTimer::timeout, this, [this, name] { scanTick(name); });
++            connect(i.menu, &QMenu::aboutToShow, this, [this, name] { buildMenu(name); });
++            connect(i.menu, &QMenu::aboutToHide, this, [this, name] {
++                if (!m_ifaces.contains(name))
++                    return;
++                m_ifaces[name].scanTimer->stop();
++                /* the button would otherwise keep its hover look until the pointer returns */
++                QToolButton *b = m_ifaces[name].button;
++                b->setAttribute(Qt::WA_UnderMouse, false);
++                QEvent leave(QEvent::Leave);
++                QApplication::sendEvent(b, &leave);
++                b->update();
++            });
++            layout()->addWidget(i.button);
++            m_ifaces.insert(name, i);
++        }
++        Iface &i = m_ifaces[name];
++        const QString addr = address(name);
++        QString label = name;
++        if (i.wireless) {
++            const QString status = wpa(name, { QStringLiteral("status") });
++            QRegularExpression re(QStringLiteral("^ssid=(.*)$"), QRegularExpression::MultilineOption);
++            QRegularExpressionMatch m = re.match(status);
++            if (m.hasMatch() && !addr.isEmpty())
++                label = m.captured(1);
++            else if (m.hasMatch())
++                label = m.captured(1) + QStringLiteral(" …");
++        }
++        /* WiFi / Ether1, Ether2 ... rather than kernel names; the menu shows the name */
++        QString kind;
++        if (i.wireless)
++            kind = m_wifiNames.value(name, QStringLiteral("WiFi"));
++        else
++            kind = m_etherNames.value(name, QStringLiteral("Ether"));
++        i.button->setText(addr.isEmpty() ? kind + QStringLiteral(" ✕") : kind);
++        i.button->setToolTip(name + (addr.isEmpty() ? QStringLiteral(": no address") : QStringLiteral(": ") + addr)
++                             + (i.wireless && label != name ? QStringLiteral(", ") + label : QString()));
++    }
++    const QList<QString> known = m_ifaces.keys();
++    for (const QString &name : known) {
++        if (!names.contains(name)) {
++            delete m_ifaces[name].button;
++            m_ifaces.remove(name);
++        }
++    }
++}
++
++void NetworkMenus::buildMenu(const QString &iface)
++{
++    Iface &i = m_ifaces[iface];
++    QMenu *menu = i.menu;
++    menu->clear();
++    const QString addr = address(iface);
++    QAction *title = menu->addAction(iface + QStringLiteral("  ") + (addr.isEmpty() ? tr("no address") : addr)
++                                     + QStringLiteral("  (") + operstate(iface) + QStringLiteral(")"));
++    title->setEnabled(false);
++    menu->addSeparator();
++
++    if (i.wireless) {
++        const QString status = wpa(iface, { QStringLiteral("status") });
++        QRegularExpression ssidRe(QStringLiteral("^ssid=(.*)$"), QRegularExpression::MultilineOption);
++        i.current = ssidRe.match(status).captured(1);
++        /* the list fills in while the scan runs; the spinner shows it is running */
++        i.nets.clear();
++        i.spin = 0;
++        i.ticks = 0;
++        const qint64 now = QDateTime::currentSecsSinceEpoch();
++        if (now - i.lastScan >= 60) {
++            /* one scan per opening, and not more than once a minute; the list
++             * is filled in once, when the results are in */
++            i.lastScan = now;
++            i.scanning = menu->addAction(QStringLiteral("SCANNING |"));
++            i.scanning->setEnabled(false);
++            i.anchor = menu->addSeparator();
++            wpa(iface, { QStringLiteral("scan") });
++            i.scanTimer->start(200);
++        } else {
++            i.scanning = menu->addAction(tr("Networks"));
++            i.scanning->setEnabled(false);
++            i.anchor = menu->addSeparator();
++            showScanResults(iface);
++        }
++        if (!i.current.isEmpty()) {
++            QAction *d = menu->addAction(tr("Disconnect from %1").arg(i.current));
++            connect(d, &QAction::triggered, this, [this, iface] { wpa(iface, { QStringLiteral("disconnect") }); refresh(); });
++        } else {
++            QAction *r = menu->addAction(tr("Reconnect"));
++            connect(r, &QAction::triggered, this, [this, iface] { wpa(iface, { QStringLiteral("reconnect") }); refresh(); });
++        }
++        QAction *rs = menu->addAction(tr("Restart wpa_supplicant"));
++        connect(rs, &QAction::triggered, this, [this] { QString e; if (!privileged({ QStringLiteral("restart"), QStringLiteral("wpa_supplicant") }, &e)) QMessageBox::warning(nullptr, tr("Network"), e); });
++        menu->addSeparator();
++    }
++    QAction *cfg = menu->addAction(tr("Address and DNS…"));
++    connect(cfg, &QAction::triggered, this, [this, iface] { configureAddress(iface); });
++    QAction *rd = menu->addAction(tr("Restart dhcpcd"));
++    connect(rd, &QAction::triggered, this, [this] { QString e; if (!privileged({ QStringLiteral("restart"), QStringLiteral("dhcpcd") }, &e)) QMessageBox::warning(nullptr, tr("Network"), e); });
++}
++
++void NetworkMenus::scanTick(const QString &iface)
++{
++    if (!m_ifaces.contains(iface))
++        return;
++    Iface &i = m_ifaces[iface];
++    if (!i.scanning)
++        return;
++    static const char spinner[] = "|/-\\";
++    i.spin = (i.spin + 1) % 4;
++    i.ticks++;
++    /* wait for the scan to finish (wpa_supplicant reports it in its status),
++     * at most eight seconds, then fill the list in one go */
++    bool done = i.ticks >= 40;
++    if (!done && i.ticks % 5 == 0)
++        done = !wpa(iface, { QStringLiteral("status") }).contains(QLatin1String("wpa_state=SCANNING"))
++               && i.ticks >= 10;
++    if (done) {
++        i.scanTimer->stop();
++        i.scanning->setText(tr("Networks"));
++        showScanResults(iface);
++        return;
++    }
++    i.scanning->setText(QStringLiteral("SCANNING ") + QLatin1Char(spinner[i.spin]));
++}
++
++void NetworkMenus::showScanResults(const QString &iface)
++{
++    Iface &i = m_ifaces[iface];
++    const QString results = wpa(iface, { QStringLiteral("scan_results") });
++    /* bssid / frequency / signal level / flags / ssid */
++    QStringList seen;
++    QList<QAction *> fresh;
++    /* strongest first, and only the strongest 28 so the menu stays one column */
++    QList<QStringList> rows;
++    const QStringList lines = results.split(QLatin1Char('\n'));
++    for (int n = 1; n < lines.size(); ++n) {
++        const QStringList cols = lines.at(n).split(QLatin1Char('\t'));
++        if (cols.size() >= 5 && !cols.at(4).trimmed().isEmpty())
++            rows << cols;
++    }
++    std::sort(rows.begin(), rows.end(), [](const QStringList &a, const QStringList &b) { return a.at(2).toInt() > b.at(2).toInt(); });
++    for (const QStringList &cols : rows) {
++        if (fresh.size() >= MAX_NETWORKS)
++            break;
++        const QString ssid = cols.at(4).trimmed();
++        if (seen.contains(ssid))
++            continue;
++        seen << ssid;
++        const int level = cols.at(2).toInt();
++        int pct = level >= -50 ? 100 : (level <= -100 ? 0 : 2 * (level + 100));
++        const bool secured = cols.at(3).contains(QLatin1String("WPA")) || cols.at(3).contains(QLatin1String("WEP"));
++        QAction *a = new QAction(QStringLiteral("%1   %2%%3").arg(ssid).arg(pct).arg(secured ? QStringLiteral("  🔒") : QString()), i.menu);
++        a->setCheckable(true);
++        a->setChecked(ssid == i.current);
++        connect(a, &QAction::triggered, this, [this, iface, ssid, secured] { connectWifi(iface, ssid, secured); });
++        fresh << a;
++    }
++    if (fresh.isEmpty()) {
++        QAction *none = new QAction(tr("no networks found"), i.menu);
++        none->setEnabled(false);
++        fresh << none;
++    }
++    for (QAction *old : i.nets) {
++        i.menu->removeAction(old);
++        old->deleteLater();
++    }
++    i.nets = fresh;
++    for (QAction *a : fresh)
++        i.menu->insertAction(i.anchor, a);
++}
++
++void NetworkMenus::connectWifi(const QString &iface, const QString &ssid, bool secured)
++{
++    bool ok = false;
++    const QString list = wpa(iface, { QStringLiteral("list_networks") }, &ok);
++    QString id;
++    const QStringList lines = list.split(QLatin1Char('\n'));
++    for (int n = 1; n < lines.size(); ++n) {
++        const QStringList cols = lines.at(n).split(QLatin1Char('\t'));
++        if (cols.size() >= 2 && cols.at(1) == ssid) {
++            id = cols.at(0);
++            break;
++        }
++    }
++    if (id.isEmpty()) {
++        QString psk;
++        if (secured) {
++            psk = askPassphrase(ssid, &ok);
++            if (!ok || psk.isEmpty())
++                return;
++        }
++        id = wpa(iface, { QStringLiteral("add_network") }, &ok).trimmed();
++        if (!ok || id.isEmpty()) {
++            QMessageBox::warning(nullptr, tr("Network"), tr("wpa_supplicant refused a new network on %1.").arg(iface));
++            return;
++        }
++        wpa(iface, { QStringLiteral("set_network"), id, QStringLiteral("ssid"), QStringLiteral("\"") + ssid + QStringLiteral("\"") });
++        if (secured)
++            wpa(iface, { QStringLiteral("set_network"), id, QStringLiteral("psk"), QStringLiteral("\"") + psk + QStringLiteral("\"") });
++        else
++            wpa(iface, { QStringLiteral("set_network"), id, QStringLiteral("key_mgmt"), QStringLiteral("NONE") });
++    }
++    wpa(iface, { QStringLiteral("enable_network"), id });
++    wpa(iface, { QStringLiteral("select_network"), id });
++    wpa(iface, { QStringLiteral("save_config") });
++    QTimer::singleShot(4000, this, &NetworkMenus::refresh);
++}
++
++/* Passphrase prompt with Cancel at the left end and OK at the right. */
++QString NetworkMenus::askPassphrase(const QString &ssid, bool *ok)
++{
++    QDialog dlg;
++    dlg.setWindowTitle(tr("Join %1").arg(ssid));
++    QVBoxLayout *v = new QVBoxLayout(&dlg);
++    v->addWidget(new QLabel(tr("Passphrase for %1:").arg(ssid), &dlg));
++    QLineEdit *edit = new QLineEdit(&dlg);
++    edit->setEchoMode(QLineEdit::Password);
++    edit->setMinimumWidth(320);
++    v->addWidget(edit);
++    QHBoxLayout *row = new QHBoxLayout;
++    QPushButton *cancel = new QPushButton(tr("Cancel"), &dlg);
++    QPushButton *join = new QPushButton(tr("OK"), &dlg);
++    join->setDefault(true);
++    row->addWidget(cancel, 0, Qt::AlignLeft);
++    row->addStretch(1);
++    row->addWidget(join, 0, Qt::AlignRight);
++    v->addLayout(row);
++    connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
++    connect(join, &QPushButton::clicked, &dlg, &QDialog::accept);
++    connect(edit, &QLineEdit::returnPressed, &dlg, &QDialog::accept);
++    edit->setFocus();
++    *ok = dlg.exec() == QDialog::Accepted;
++    return edit->text();
++}
++
++bool NetworkMenus::privileged(const QStringList &args, QString *error)
++{
++    QProcess p;
++    p.start(QStringLiteral("sudo"), QStringList{ QStringLiteral("-n"), QString::fromLatin1(HELPER) } + args);
++    p.waitForFinished(30000);
++    if (p.exitCode() == 0)
++        return true;
++    /* no password-free sudo: ask for the user's password once for this command */
++    bool ok = false;
++    const QString pw = QInputDialog::getText(nullptr, tr("Network"), tr("Your password, to change the network setup:"), QLineEdit::Password, QString(), &ok);
++    if (!ok)
++        return false;
++    QProcess q;
++    q.start(QStringLiteral("sudo"), QStringList{ QStringLiteral("-S"), QStringLiteral("-p"), QString(), QString::fromLatin1(HELPER) } + args);
++    q.write((pw + QLatin1Char('\n')).toLocal8Bit());
++    q.closeWriteChannel();
++    q.waitForFinished(30000);
++    if (q.exitCode() == 0)
++        return true;
++    if (error)
++        *error = QString::fromLocal8Bit(q.readAllStandardError()).trimmed();
++    return false;
++}
++
++void NetworkMenus::configureAddress(const QString &iface)
++{
++    QDialog dlg;
++    dlg.setWindowTitle(tr("%1: address and DNS").arg(iface));
++    QFormLayout *form = new QFormLayout(&dlg);
++    QRadioButton *dhcp = new QRadioButton(tr("Automatic (DHCP)"), &dlg);
++    QRadioButton *fixed = new QRadioButton(tr("Static address"), &dlg);
++    QLineEdit *addr = new QLineEdit(&dlg);
++    addr->setPlaceholderText(QStringLiteral("192.168.1.50/24"));
++    QLineEdit *gw = new QLineEdit(&dlg);
++    gw->setPlaceholderText(QStringLiteral("192.168.1.1"));
++    QLineEdit *dns = new QLineEdit(&dlg);
++    dns->setPlaceholderText(QStringLiteral("9.9.9.9 1.1.1.1"));
++    form->addRow(dhcp);
++    form->addRow(fixed);
++    form->addRow(tr("Address/prefix"), addr);
++    form->addRow(tr("Gateway"), gw);
++    form->addRow(tr("DNS servers"), dns);
++    form->addRow(new QLabel(tr("DNS servers also apply with DHCP; leave empty to use the ones DHCP offers."), &dlg));
++    QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
++    form->addRow(buttons);
++    connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
++    connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
++    /* current setting from dhcpcd.conf */
++    QFile conf(QStringLiteral("/etc/dhcpcd.conf"));
++    bool isStatic = false;
++    if (conf.open(QIODevice::ReadOnly)) {
++        const QStringList lines = QString::fromLocal8Bit(conf.readAll()).split(QLatin1Char('\n'));
++        bool inBlock = false;
++        for (const QString &l : lines) {
++            const QString t = l.trimmed();
++            if (t.startsWith(QLatin1String("interface ")))
++                inBlock = (t.mid(10).trimmed() == iface);
++            else if (inBlock && t.startsWith(QLatin1String("static ip_address="))) {
++                isStatic = true;
++                addr->setText(t.mid(18));
++            } else if (inBlock && t.startsWith(QLatin1String("static routers=")))
++                gw->setText(t.mid(15));
++            else if (inBlock && t.startsWith(QLatin1String("static domain_name_servers=")))
++                dns->setText(t.mid(27));
++        }
++    }
++    (isStatic ? fixed : dhcp)->setChecked(true);
++    auto enable = [&] { bool s = fixed->isChecked(); addr->setEnabled(s); gw->setEnabled(s); };
++    enable();
++    connect(dhcp, &QRadioButton::toggled, &dlg, enable);
++    if (dlg.exec() != QDialog::Accepted)
++        return;
++    QStringList args;
++    if (fixed->isChecked()) {
++        if (addr->text().trimmed().isEmpty()) {
++            QMessageBox::warning(nullptr, tr("Network"), tr("A static address needs an address and prefix, like 192.168.1.50/24."));
++            return;
++        }
++        args << QStringLiteral("static") << iface << addr->text().trimmed() << gw->text().trimmed();
++    } else {
++        args << QStringLiteral("dhcp") << iface;
++    }
++    args << dns->text().trimmed().split(QRegularExpression(QStringLiteral("[ ,]+")), Qt::SkipEmptyParts);
++    QString err;
++    if (!privileged(args, &err))
++        QMessageBox::warning(nullptr, tr("Network"), err.isEmpty() ? tr("The change was not applied.") : err);
++    QTimer::singleShot(4000, this, &NetworkMenus::refresh);
++}
+diff -Naur a/src/networkmenu.h b/src/networkmenu.h
+--- a/src/networkmenu.h	1969-12-31 16:00:00.000000000 -0800
++++ b/src/networkmenu.h	2026-11-10 12:15:37.501750047 -0800
+@@ -0,0 +1,55 @@
++/* WigNix: one button per network interface in the bar's top-right corner.
++ * Wireless interfaces list the networks wpa_supplicant can see and connect
++ * to them; every interface can switch between DHCP and a static address with
++ * its own DNS servers, applied through dhcpcd. */
++#pragma once
++
++#include <QWidget>
++#include <QToolButton>
++#include <QMenu>
++#include <QTimer>
++#include <QHash>
++#include <QString>
++#include <QStringList>
++
++class NetworkMenus : public QWidget
++{
++    Q_OBJECT
++public:
++    explicit NetworkMenus(QWidget *parent = nullptr);
++
++private slots:
++    void refresh();
++
++private:
++    struct Iface {
++        QToolButton *button;
++        QMenu *menu;
++        bool wireless;
++        /* wireless scanning while the menu is open */
++        QTimer *scanTimer;
++        QAction *scanning;
++        QAction *anchor;
++        QList<QAction *> nets;
++        QString current;
++        int spin;
++        int ticks;
++        qint64 lastScan;
++    };
++    QHash<QString, QString> m_wifiNames, m_etherNames;
++    QHash<QString, Iface> m_ifaces;
++    QTimer *m_timer;
++
++    QStringList interfaces() const;
++    bool isWireless(const QString &iface) const;
++    QString address(const QString &iface) const;
++    QString operstate(const QString &iface) const;
++    QString wpa(const QString &iface, const QStringList &args, bool *ok = nullptr) const;
++    void buildMenu(const QString &iface);
++    void scanTick(const QString &iface);
++    void showScanResults(const QString &iface);
++    void connectWifi(const QString &iface, const QString &ssid, bool secured);
++    QString askPassphrase(const QString &ssid, bool *ok);
++    void configureAddress(const QString &iface);
++    bool privileged(const QStringList &args, QString *error);
++};
+diff -Naur a/src/notifications.cpp b/src/notifications.cpp
+--- a/src/notifications.cpp	1969-12-31 16:00:00.000000000 -0800
++++ b/src/notifications.cpp	2026-11-10 15:46:35.214120939 -0800
+@@ -0,0 +1,135 @@
++/* WigNix: see notifications.h. */
++#include "notifications.h"
++
++#include <QDBusConnection>
++#include <QVBoxLayout>
++#include <QHBoxLayout>
++#include <QPushButton>
++#include <QApplication>
++#include <QScreen>
++#include <QDebug>
++
++static const int NOTICE_WIDTH = 340;
++static const int NOTICE_GAP = 4;
++static const int NOTICE_TOP = 30;      /* just under the bar */
++static const int NOTICE_MS = 7000;
++
++NotificationServer::NotificationServer(QObject *parent) : QObject(parent)
++{
++    QDBusConnection bus = QDBusConnection::sessionBus();
++    if (!bus.registerService(QStringLiteral("org.freedesktop.Notifications"))) {
++        qWarning() << "WigNix: another notification server owns the bus name; notices disabled";
++        return;
++    }
++    bus.registerObject(QStringLiteral("/org/freedesktop/Notifications"), this,
++                       QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals);
++}
++
++NotificationServer::Notice NotificationServer::makeNotice(uint id)
++{
++    Notice n;
++    n.id = id;
++    /* override-redirect: the window manager never sees the panel, so it
++     * neither decorates it nor keeps other windows out of its way */
++    n.panel = new QFrame(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::X11BypassWindowManagerHint | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus);
++    n.panel->setObjectName(QStringLiteral("wignixNotice"));
++    n.panel->setAttribute(Qt::WA_ShowWithoutActivating, true);
++    n.panel->setAttribute(Qt::WA_StyledBackground, true);
++    n.panel->setFixedWidth(NOTICE_WIDTH);
++    QVBoxLayout *v = new QVBoxLayout(n.panel);
++    v->setContentsMargins(8, 6, 8, 6);
++    v->setSpacing(2);
++    n.app = new QLabel(n.panel);
++    n.app->setObjectName(QStringLiteral("noticeApp"));
++    n.subject = new QLabel(n.panel);
++    n.subject->setObjectName(QStringLiteral("noticeSubject"));
++    n.subject->setTextFormat(Qt::PlainText);
++    v->addWidget(n.app);
++    v->addWidget(n.subject);
++    QHBoxLayout *row = new QHBoxLayout;
++    row->addStretch(1);
++    QPushButton *dismiss = new QPushButton(tr("Dismiss"), n.panel);
++    dismiss->setFocusPolicy(Qt::NoFocus);
++    row->addWidget(dismiss);
++    v->addLayout(row);
++    connect(dismiss, &QPushButton::clicked, this, [this, id] { close(id, 2); });
++    n.timer = new QTimer(this);
++    n.timer->setSingleShot(true);
++    connect(n.timer, &QTimer::timeout, this, [this, id] { close(id, 1); });
++    return n;
++}
++
++uint NotificationServer::Notify(const QString &app_name, uint replaces_id, const QString &app_icon,
++                                const QString &summary, const QString &body, const QStringList &actions,
++                                const QVariantMap &hints, int expire_timeout)
++{
++    Q_UNUSED(app_icon);
++    Q_UNUSED(body);
++    Q_UNUSED(actions);
++    Q_UNUSED(hints);
++    Q_UNUSED(expire_timeout);
++    int at = -1;
++    for (int i = 0; i < m_notices.size(); ++i)
++        if (replaces_id && m_notices[i].id == replaces_id)
++            at = i;
++    if (at < 0) {
++        m_notices << makeNotice(m_next++);
++        at = m_notices.size() - 1;
++    }
++    Notice &n = m_notices[at];
++    const QString app = app_name.trimmed().isEmpty() ? tr("Notice") : app_name.trimmed();
++    n.app->setText(app);
++    /* one line each: the subject is cut to the panel width */
++    QFontMetrics fm(n.subject->font());
++    n.subject->setText(fm.elidedText(summary.simplified(), Qt::ElideRight, NOTICE_WIDTH - 20));
++    n.timer->start(NOTICE_MS);
++    n.panel->adjustSize();
++    if (!n.panel->isVisible())
++        n.panel->show();
++    place();
++    return n.id;
++}
++
++void NotificationServer::place()
++{
++    const QRect screen = qApp->primaryScreen()->geometry();
++    int y = screen.y() + NOTICE_TOP;
++    for (Notice &n : m_notices) {
++        n.panel->move(screen.x() + screen.width() - n.panel->width() - NOTICE_GAP, y);
++        y += n.panel->height() + NOTICE_GAP;
++    }
++}
++
++void NotificationServer::close(uint id, uint reason)
++{
++    for (int i = 0; i < m_notices.size(); ++i) {
++        if (m_notices[i].id != id)
++            continue;
++        Notice n = m_notices.takeAt(i);
++        n.timer->stop();
++        n.timer->deleteLater();
++        n.panel->hide();
++        n.panel->deleteLater();
++        emit NotificationClosed(id, reason);
++        break;
++    }
++    place();
++}
++
++void NotificationServer::CloseNotification(uint id)
++{
++    close(id, 3);
++}
++
++QStringList NotificationServer::GetCapabilities()
++{
++    return { QStringLiteral("body") };
++}
++
++QString NotificationServer::GetServerInformation(QString &vendor, QString &version, QString &spec_version)
++{
++    vendor = QStringLiteral("WigNix");
++    version = QStringLiteral("1");
++    spec_version = QStringLiteral("1.2");
++    return QStringLiteral("wignix-menu");
++}
+diff -Naur a/src/notifications.h b/src/notifications.h
+--- a/src/notifications.h	1969-12-31 16:00:00.000000000 -0800
++++ b/src/notifications.h	2026-11-10 15:42:14.978844594 -0800
+@@ -0,0 +1,48 @@
++/* WigNix: the bar is the session's notification server. Each notice is a
++ * small panel under the top-right corner of the bar with three lines: the
++ * application, the subject, and a Dismiss button. No icons or body text.
++ * Notices stack downwards and go away by themselves after seven seconds. */
++#pragma once
++
++#include <QObject>
++#include <QFrame>
++#include <QLabel>
++#include <QTimer>
++#include <QList>
++#include <QString>
++#include <QStringList>
++#include <QVariantMap>
++
++class NotificationServer : public QObject
++{
++    Q_OBJECT
++    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
++public:
++    explicit NotificationServer(QObject *parent = nullptr);
++
++public slots:
++    uint Notify(const QString &app_name, uint replaces_id, const QString &app_icon,
++                const QString &summary, const QString &body, const QStringList &actions,
++                const QVariantMap &hints, int expire_timeout);
++    void CloseNotification(uint id);
++    QStringList GetCapabilities();
++    QString GetServerInformation(QString &vendor, QString &version, QString &spec_version);
++
++signals:
++    void NotificationClosed(uint id, uint reason);
++    void ActionInvoked(uint id, const QString &action_key);
++
++private:
++    struct Notice {
++        uint id;
++        QFrame *panel;
++        QLabel *app;
++        QLabel *subject;
++        QTimer *timer;
++    };
++    QList<Notice> m_notices;
++    uint m_next = 1;
++    Notice makeNotice(uint id);
++    void place();
++    void close(uint id, uint reason);
++};
+diff -Naur a/src/timezonemenu.cpp b/src/timezonemenu.cpp
+--- a/src/timezonemenu.cpp	1969-12-31 16:00:00.000000000 -0800
++++ b/src/timezonemenu.cpp	2026-11-10 12:23:43.259514019 -0800
+@@ -0,0 +1,218 @@
++/* WigNix: see timezonemenu.h. */
++#include "timezonemenu.h"
++
++#include <QWidgetAction>
++#include <QTimeZone>
++#include <QDateTime>
++#include <QFile>
++#include <QFileInfo>
++#include <QDir>
++#include <QProcess>
++#include <QInputDialog>
++#include <QMessageBox>
++#include <QStandardPaths>
++#include <QRegularExpression>
++#include <QEvent>
++#include <QApplication>
++
++static const char *HELPER = "/usr/lib/wignix-menu/wignix-netconf";
++static const int MAX_MATCHES = 14;
++static const int MAX_RECENT = 4;
++
++TimezoneMenu::TimezoneMenu(QWidget *parent)
++    : QToolButton(parent), m_menu(new QMenu(this)), m_search(new QLineEdit(m_menu)), m_clock(new QTimer(this))
++{
++    setText(QStringLiteral("TZ"));
++    setToolButtonStyle(Qt::ToolButtonTextOnly);
++    setPopupMode(QToolButton::InstantPopup);
++    setAutoRaise(true);
++    setMenu(m_menu);
++
++    const QList<QByteArray> ids = QTimeZone::availableTimeZoneIds();
++    for (const QByteArray &id : ids) {
++        const QString z = QString::fromLatin1(id);
++        /* the geographic names only; the UTC+N aliases are found by offset */
++        if (z.contains(QLatin1Char('/')) && !z.startsWith(QLatin1String("Etc/")) && !z.startsWith(QLatin1String("SystemV/")))
++            m_zones << z;
++    }
++    m_zones.sort();
++
++    m_search->setPlaceholderText(tr("City, region or UTC+5, -8, +05:30"));
++    m_search->setClearButtonEnabled(true);
++    QWidgetAction *box = new QWidgetAction(m_menu);
++    box->setDefaultWidget(m_search);
++    m_menu->addAction(box);
++    connect(m_search, &QLineEdit::textChanged, this, [this] { rebuild(); });
++    connect(m_menu, &QMenu::aboutToShow, this, [this] {
++        m_search->clear();
++        rebuild();
++        m_clock->start(15000);
++        m_search->setFocus();
++    });
++    connect(m_menu, &QMenu::aboutToHide, this, [this] {
++        m_clock->stop();
++        /* the button would otherwise keep its hover look until the pointer returns */
++        setAttribute(Qt::WA_UnderMouse, false);
++        QEvent leave(QEvent::Leave);
++        QApplication::sendEvent(this, &leave);
++        update();
++    });
++    connect(m_clock, &QTimer::timeout, this, [this] { rebuild(); });
++    setToolTip(current());
++}
++
++QString TimezoneMenu::current() const
++{
++    const QString target = QFileInfo(QStringLiteral("/etc/localtime")).symLinkTarget();
++    const int at = target.indexOf(QLatin1String("zoneinfo/"));
++    if (at >= 0)
++        return target.mid(at + 9);
++    return QString::fromLatin1(QTimeZone::systemTimeZoneId());
++}
++
++static QString recentFile()
++{
++    const QString dir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/wignix-menu");
++    QDir().mkpath(dir);
++    return dir + QStringLiteral("/timezones");
++}
++
++QStringList TimezoneMenu::recent() const
++{
++    QStringList out;
++    QFile f(recentFile());
++    if (f.open(QIODevice::ReadOnly)) {
++        const QStringList lines = QString::fromUtf8(f.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
++        for (const QString &l : lines)
++            if (m_zones.contains(l.trimmed()) && !out.contains(l.trimmed()))
++                out << l.trimmed();
++    }
++    const QString now = current();
++    if (!now.isEmpty() && !out.contains(now))
++        out.prepend(now);
++    while (out.size() > MAX_RECENT)
++        out.removeLast();
++    return out;
++}
++
++void TimezoneMenu::remember(const QString &zone)
++{
++    QStringList list = recent();
++    list.removeAll(zone);
++    list.prepend(zone);
++    while (list.size() > MAX_RECENT)
++        list.removeLast();
++    QFile f(recentFile());
++    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
++        f.write(list.join(QLatin1Char('\n')).toUtf8() + "\n");
++}
++
++/* "America/Los_Angeles   14:05  UTC-8" */
++QString TimezoneMenu::describe(const QString &zone) const
++{
++    const QTimeZone tz(zone.toLatin1());
++    const QDateTime now = QDateTime::currentDateTime().toTimeZone(tz);
++    const int off = tz.offsetFromUtc(now);
++    const int h = qAbs(off) / 3600, m = (qAbs(off) % 3600) / 60;
++    QString utc = QStringLiteral("UTC%1%2").arg(off < 0 ? QLatin1Char('-') : QLatin1Char('+')).arg(h);
++    if (m)
++        utc += QStringLiteral(":%1").arg(m, 2, 10, QLatin1Char('0'));
++    return QStringLiteral("%1   %2  %3").arg(QString(zone).replace(QLatin1Char('_'), QLatin1Char(' ')), now.toString(QStringLiteral("HH:mm")), utc);
++}
++
++/* A query is a UTC offset ("+5", "-8", "utc+5:30", "+0530") or part of a name. */
++QStringList TimezoneMenu::matches(const QString &query) const
++{
++    const QString q = query.trimmed();
++    QStringList out;
++    if (q.isEmpty())
++        return out;
++    QRegularExpression offRe(QStringLiteral("^(?:utc|gmt)?\\s*([+-])\\s*(\\d{1,2})(?::?(\\d{2}))?$"), QRegularExpression::CaseInsensitiveOption);
++    QRegularExpressionMatch m = offRe.match(q);
++    if (m.hasMatch()) {
++        int want = m.captured(2).toInt() * 3600 + m.captured(3).toInt() * 60;
++        if (m.captured(1) == QLatin1String("-"))
++            want = -want;
++        const QDateTime now = QDateTime::currentDateTimeUtc();
++        for (const QString &z : m_zones) {
++            if (QTimeZone(z.toLatin1()).offsetFromUtc(now) == want)
++                out << z;
++            if (out.size() >= MAX_MATCHES)
++                break;
++        }
++        return out;
++    }
++    const QString needle = QString(q).replace(QLatin1Char(' '), QLatin1Char('_'));
++    for (const QString &z : m_zones) {
++        if (z.contains(needle, Qt::CaseInsensitive))
++            out << z;
++        if (out.size() >= MAX_MATCHES)
++            break;
++    }
++    return out;
++}
++
++void TimezoneMenu::rebuild()
++{
++    for (QAction *a : m_entries) {
++        m_menu->removeAction(a);
++        a->deleteLater();
++    }
++    m_entries.clear();
++    auto add = [this](const QString &text, const QString &zone, bool checked) {
++        QAction *a = new QAction(text, m_menu);
++        if (zone.isEmpty()) {
++            a->setEnabled(false);
++        } else {
++            a->setCheckable(true);
++            a->setChecked(checked);
++            connect(a, &QAction::triggered, this, [this, zone] { choose(zone); });
++        }
++        m_menu->addAction(a);
++        m_entries << a;
++    };
++    const QString now = current();
++    const QStringList found = matches(m_search->text());
++    if (!m_search->text().trimmed().isEmpty()) {
++        if (found.isEmpty())
++            add(tr("no time zone matches"), QString(), false);
++        for (const QString &z : found)
++            add(describe(z), z, z == now);
++        QAction *sep = m_menu->addSeparator();
++        m_entries << sep;
++    }
++    add(tr("Recent"), QString(), false);
++    const QStringList rec = recent();
++    for (const QString &z : rec)
++        add(describe(z), z, z == now);
++    setToolTip(now);
++}
++
++void TimezoneMenu::choose(const QString &zone)
++{
++    QProcess p;
++    p.start(QStringLiteral("sudo"), { QStringLiteral("-n"), QString::fromLatin1(HELPER), QStringLiteral("tz"), zone });
++    p.waitForFinished(15000);
++    if (p.exitCode() != 0) {
++        bool ok = false;
++        const QString pw = QInputDialog::getText(nullptr, tr("Time zone"), tr("Your password, to change the time zone:"), QLineEdit::Password, QString(), &ok);
++        if (!ok)
++            return;
++        QProcess q;
++        q.start(QStringLiteral("sudo"), { QStringLiteral("-S"), QStringLiteral("-p"), QString(), QString::fromLatin1(HELPER), QStringLiteral("tz"), zone });
++        q.write((pw + QLatin1Char('\n')).toLocal8Bit());
++        q.closeWriteChannel();
++        q.waitForFinished(15000);
++        if (q.exitCode() != 0) {
++            QMessageBox::warning(nullptr, tr("Time zone"), QString::fromLocal8Bit(q.readAllStandardError()).trimmed());
++            return;
++        }
++    }
++    remember(zone);
++    setToolTip(zone);
++    /* A running program keeps the zone it started with (glibc reads
++     * /etc/localtime once), so the clock dockapp is restarted; Window Maker
++     * puts it back in its dock slot. */
++    QProcess::execute(QStringLiteral("pkill"), { QStringLiteral("-x"), QStringLiteral("wmclock") });
++    QProcess::startDetached(QStringLiteral("wmclock"), {});
++}
+diff -Naur a/src/timezonemenu.h b/src/timezonemenu.h
+--- a/src/timezonemenu.h	1969-12-31 16:00:00.000000000 -0800
++++ b/src/timezonemenu.h	2026-11-10 12:14:36.321981035 -0800
+@@ -0,0 +1,33 @@
++/* WigNix: the TZ button at the right end of the bar. Its menu searches the
++ * zoneinfo database by name or UTC offset, shows the current time in the
++ * four zones used most recently, and switches /etc/localtime through the
++ * wignix-netconf helper. */
++#pragma once
++
++#include <QToolButton>
++#include <QMenu>
++#include <QLineEdit>
++#include <QTimer>
++#include <QStringList>
++#include <QList>
++
++class TimezoneMenu : public QToolButton
++{
++    Q_OBJECT
++public:
++    explicit TimezoneMenu(QWidget *parent = nullptr);
++
++private:
++    QMenu *m_menu;
++    QLineEdit *m_search;
++    QTimer *m_clock;
++    QStringList m_zones;
++    QList<QAction *> m_entries;
++    QString current() const;
++    QStringList recent() const;
++    void remember(const QString &zone);
++    QString describe(const QString &zone) const;
++    QStringList matches(const QString &query) const;
++    void rebuild();
++    void choose(const QString &zone);
++};

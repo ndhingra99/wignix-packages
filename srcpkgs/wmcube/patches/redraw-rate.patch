@@ -1,0 +1,21 @@
+A redraw every 10 ms (100 a second) kept Xorg busy on EXA; 25 a second with
+two degrees per step looks the same and costs a quarter of it.
+diff -Naur wmcube-1.0.2/wmcube/wmcube.c b/wmcube/wmcube.c
+--- a/wmcube/wmcube.c	2016-02-28 14:58:41.000000000 -0800
++++ b/wmcube/wmcube.c	2026-11-10 20:57:12.467954105 -0800
+@@ -157,13 +157,13 @@
+ int main(int argc, char **argv)
+ {
+ 	int		j, i = 0, rot_speed = 0, cpu_usage = 0, rot_step = 1;
+-	long	screen_speed = 10000;    // microseconds between screen updates (approx.)
++	long	screen_speed = 40000;    // microseconds between screen updates (approx.): 25 a second
+ 	long	cpu_update = 490000;     // microseconds between cpu update (approx.)
+ 	int		loop = 0;
+ 	XEvent	Event;
+ 
+ 	char	*rotdiv = {"25"};
+-	char	*rotstep = {"1"};
++	char	*rotstep = {"2"};
+ 	int		rot;
+ 	int 	cube_color = 1;
+ 	int 	c = 0;

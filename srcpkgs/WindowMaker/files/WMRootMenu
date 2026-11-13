@@ -1,0 +1,14 @@
+("WigNix",
+ ("urxvt", SHORTCUT, "Mod4+Return", EXEC, "urxvt"),
+ ("pcmanfm", SHORTCUT, "Mod4+p", EXEC, "pcmanfm"),
+ ("@BROWSER@", EXEC, "@BROWSER@"),
+ ("All Applications", OPEN_PLMENU,
+  "|| WMMENU_TERMINAL=urxvt wmmenugen -parser:xdg /usr/share/applications"),
+ ("Screenshot", SHORTCUT, "Mod4+F11", EXEC, "wignix-screenshot"),
+ ("Screen recording", SHORTCUT, "Mod4+Shift+F8", EXEC, "wignix-record"),
+ ("Lock screen", SHORTCUT, "Mod4+l", EXEC, "xscreensaver-command -lock"),
+ ("Run...", SHEXEC, "%a(Run,Type command to run:)"),
+ ("Configure Window Maker", EXEC, "WPrefs"),
+ ("Info Panel", INFO_PANEL),
+ ("Log Out", EXIT)
+)

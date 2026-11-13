@@ -1,0 +1,4 @@
+#!/bin/sh
+# Mac Pro 6,1 fan control: drives the SMC fan from CPU/GPU temperatures.
+exec 2>&1
+exec /usr/bin/pro-fan-ctl

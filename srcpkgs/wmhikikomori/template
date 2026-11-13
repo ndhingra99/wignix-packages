@@ -1,0 +1,25 @@
+# Template file for 'wmhikikomori'
+pkgname=wmhikikomori
+version=0.0.1
+revision=1
+makedepends="libXpm-devel libXext-devel libX11-devel"
+short_desc="Window Maker dockapp counting the days since you last went outside"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmhikikomori"
+distfiles="https://storage.googleapis.com/google-code-archive-downloads/v2/code.google.com/wmhikikomori/wmhiki-${version}.tar.gz"
+checksum=7640220daea548778b26b07f9219185ffc8d715d289ed9086f4414a6d5b70d46
+
+post_patch() {
+	vsed -i '1i #include <cstring>' wmapp/*.cc hikikomori/*.cpp
+}
+
+do_build() {
+	# Top-level make builds the bundled libwmapp, then the dockapp.
+	make CXX="$CXX" CFLAGS="$CXXFLAGS -fPIC"
+}
+
+do_install() {
+	vbin wmhikikomori
+	vdoc README
+}

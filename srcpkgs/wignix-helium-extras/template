@@ -1,0 +1,21 @@
+# Template file for 'wignix-helium-extras'
+# Control Panel for Twitter, loaded into Helium for every user: it strips
+# the X interface down to what a slow machine can render.
+pkgname=wignix-helium-extras
+version=4.25.1
+revision=1
+create_wrksrc=yes
+hostmakedepends="unzip"
+short_desc="Extensions Helium loads for every user (Control Panel for Twitter)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://github.com/insin/control-panel-for-twitter"
+distfiles="https://github.com/insin/control-panel-for-twitter/releases/download/v${version}/control_panel_for_twitter-${version}.mv3.zip>${pkgname}-${version}.zip"
+checksum=c9f6e085f9fe3e2d5a89323c4b8167a1aa67e8a0c18b4538cdb445bae5d0191b
+
+do_install() {
+	vmkdir usr/share/wignix-helium/control-panel-for-twitter
+	cp -r . ${DESTDIR}/usr/share/wignix-helium/control-panel-for-twitter/
+	vinstall ${FILESDIR}/20-wignix-extras.conf 644 etc/helium/flags.d
+	vlicense LICENSE
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run a program on the discrete Quadro 2000M through PRIME.
+DRI_PRIME=1 exec "$@"

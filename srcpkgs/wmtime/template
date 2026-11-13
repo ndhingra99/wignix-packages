@@ -1,0 +1,25 @@
+# Template file for 'wmtime'
+pkgname=wmtime
+version=1.4
+revision=1
+_commit=251e851a9d59d8bd0263ba1eebe08196f98f6d0b
+build_wrksrc=wmtime
+build_style=gnu-makefile
+make_install_args="PREFIX=/usr"
+makedepends="libdockapp-devel libXpm-devel libXext-devel libX11-devel"
+short_desc="Window Maker dockapp clock with date and weekday"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmtime"
+distfiles="https://github.com/window-maker/dockapps/archive/${_commit}.tar.gz"
+checksum=5f41d894542bd5ef85c6956e5909931e383bb8be5a90c2af7621f60dcdf9a2e6
+
+do_build() {
+	# glibc has iconv built in; the Makefile's -liconv has nothing to link.
+	make CC="$CC" CFLAGS="$CFLAGS" LDFLAGS="$LDFLAGS" \
+		LIBS="-lXpm -lXext -lX11 -lm -ldockapp"
+}
+
+post_install() {
+	vdoc README
+}

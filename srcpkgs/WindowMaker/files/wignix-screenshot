@@ -1,0 +1,6 @@
+#!/bin/sh
+# Select a screen region with the mouse; the shot lands in ~/Pictures/ScreenShots.
+d=$HOME/Pictures/ScreenShots
+mkdir -p "$d"
+sleep 0.2
+exec scrot -s -q 90 "$d/$(date +%Y-%m-%d_%H-%M-%S).jpg"

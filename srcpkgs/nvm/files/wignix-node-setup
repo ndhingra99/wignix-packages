@@ -1,0 +1,14 @@
+#!/bin/sh
+# Installs the current LTS node for this user through nvm, makes it the
+# default, and adds the language server Geany uses for JavaScript and
+# TypeScript. Needs the network; safe to run again.
+export NVM_DIR="$HOME/.nvm"
+. /usr/share/nvm/nvm.sh
+if ! ip route 2>/dev/null | grep -q '^default'; then
+	echo "No network: run wignix-node-setup once you are online." >&2
+	exit 1
+fi
+nvm install --lts || exit 1
+nvm alias default 'lts/*' >/dev/null
+npm install -g typescript typescript-language-server
+echo "node $(node --version), npm $(npm --version), typescript-language-server ready."

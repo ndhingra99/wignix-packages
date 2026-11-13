@@ -1,0 +1,9 @@
+#!/bin/sh
+# Parks the disk heads on a sudden drop. Needs the hdaps sensor, loaded by
+# 80-hdaps.rules on ThinkPads; on machines without it the service stays quiet.
+[ -r ./conf ] && . ./conf
+if [ ! -r /sys/devices/platform/hdaps/position ]; then
+	sleep 60
+	exit 0
+fi
+exec hdapsd -a -y ${OPTS} 2>&1

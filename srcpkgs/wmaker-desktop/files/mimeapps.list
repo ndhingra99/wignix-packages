@@ -1,0 +1,26 @@
+[Default Applications]
+inode/directory=pcmanfm.desktop
+image/jpeg=feh-open.desktop
+image/png=feh-open.desktop
+image/bmp=feh-open.desktop
+image/webp=feh-open.desktop
+image/tiff=feh-open.desktop
+image/svg+xml=feh-open.desktop
+image/x-xpixmap=feh-open.desktop
+image/x-portable-pixmap=feh-open.desktop
+image/gif=mpv-open.desktop
+video/mp4=mpv-open.desktop
+video/webm=mpv-open.desktop
+video/x-matroska=mpv-open.desktop
+video/x-msvideo=mpv-open.desktop
+video/quicktime=mpv-open.desktop
+video/mpeg=mpv-open.desktop
+video/x-flv=mpv-open.desktop
+video/ogg=mpv-open.desktop
+video/3gpp=mpv-open.desktop
+video/x-ms-wmv=mpv-open.desktop
+video/x-m4v=mpv-open.desktop
+audio/mpeg=mpv-open.desktop
+audio/flac=mpv-open.desktop
+audio/ogg=mpv-open.desktop
+audio/x-wav=mpv-open.desktop

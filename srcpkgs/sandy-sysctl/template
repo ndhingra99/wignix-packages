@@ -1,0 +1,14 @@
+# Template file for 'sandy-sysctl'
+pkgname=sandy-sysctl
+version=1
+revision=1
+archs="x86_64_sandy"
+short_desc="Kernel hardening and memory tuning for this repository's clients"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-sandy"
+
+do_install() {
+	vinstall ${FILESDIR}/hardening.conf 644 usr/lib/sysctl.d 20-sandy-hardening.conf
+	vinstall ${FILESDIR}/memory.conf 644 usr/lib/sysctl.d 30-sandy-memory.conf
+}

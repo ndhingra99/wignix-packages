@@ -123,7 +123,7 @@ for _arch in "${_archs[@]}"; do
 	sparc64)
 		_extras="openbios-sparc64"
 		;;
-	x86_64)
+	x86_64|x86_64_*)
 		_depends="qemu-firmware>=${version}_${revision}"
 		;;
 	esac

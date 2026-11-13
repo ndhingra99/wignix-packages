@@ -1,0 +1,37 @@
+The full-disk warning fires once per volume per session and leaves volumes
+mounted under /mnt, /media and /run/media alone.
+
+diff -Nurp a/src/mainwindow.cpp b/src/mainwindow.cpp
+--- a/src/mainwindow.cpp	2026-11-12 15:45:15.584861544 -0800
++++ b/src/mainwindow.cpp	2026-11-12 15:45:44.300918262 -0800
+@@ -173,10 +173,18 @@ void MainWindow::checkPeriodically()
+         // but apparently QStorageInfo::isReadOnly() does not work for AppImages
+         if (storage.rootPath().startsWith("/tmp/"))
+             continue;
++        /* WigNix: volumes mounted by hand or by the file manager (/mnt,
++         * /media, /run/media) are not the system's own disks. */
++        if (storage.rootPath().startsWith("/mnt") || storage.rootPath().startsWith("/media")
++            || storage.rootPath().startsWith("/run/media"))
++            continue;
+         float usedSize = float(storage.bytesTotal() - storage.bytesAvailable())
+                 / float(storage.bytesTotal());
+         // Warn if any relevant disk is >95% full
+-        if ((usedSize > 0.95) && storage.fileSystemType() != "unionfs") {
++        /* WigNix: one warning per volume per session, not one per check. */
++        if ((usedSize > 0.95) && storage.fileSystemType() != "unionfs"
++            && !m_fullDisksWarned.contains(storage.rootPath())) {
++            m_fullDisksWarned.insert(storage.rootPath());
+             QMessageBox::warning(nullptr, storage.rootPath(),
+                                  tr("Your disk '%1' is almost full. %2 percent left.")
+                                          .arg(storage.rootPath())
+diff -Nurp a/src/mainwindow.h b/src/mainwindow.h
+--- a/src/mainwindow.h	2026-11-12 15:45:15.585086077 -0800
++++ b/src/mainwindow.h	2026-11-12 15:45:44.310289219 -0800
+@@ -44,6 +44,7 @@ protected:
+     void fitMask();
+ 
+ private:
++    QSet<QString> m_fullDisksWarned; /* WigNix: disks already warned about */
+     void initSize();
+     void checkSize();
+     void setStrutPartial();

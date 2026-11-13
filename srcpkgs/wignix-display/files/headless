@@ -1,0 +1,33 @@
+#!/bin/sh
+# Give display :0 a screen when no monitor is connected: force the first
+# connector on and set HEADLESS_MODE (/etc/wignix-display.conf) on it.
+# Run as root with X up; a no-op while any monitor is connected.
+export DISPLAY=:0 XAUTHORITY=/var/run/slim.auth
+[ -r /etc/wignix-display.conf ] && . /etc/wignix-display.conf
+mode=${HEADLESS_MODE:-1920x1080}
+state=/run/wignix-display
+mkdir -p $state
+xr=$(xrandr --query 2>/dev/null) || exit 0
+printf '%s\n' "$xr" | grep -q ' connected' && exit 0
+
+out=$(printf '%s\n' "$xr" | awk '/ disconnected/ {print $1; exit}')
+[ -n "$out" ] || exit 0
+case "$out" in
+	HDMI-*) s=$(ls /sys/class/drm/card*-HDMI-A-${out#HDMI-}/status 2>/dev/null | head -1) ;;
+	*) s=$(ls /sys/class/drm/card*-$out/status 2>/dev/null | head -1) ;;
+esac
+[ -n "$s" ] || exit 0
+echo on > "$s"
+echo "$out" > $state/forced
+# wait for X to see the connector
+for i in 1 2 3 4 5; do
+	xrandr --query | grep -q "^$out connected" && break
+	sleep 1
+done
+w=${mode%x*}; h=${mode#*x}
+set -- $(cvt "$w" "$h" | sed -n 's/^Modeline "\([^"]*\)"/\1/p')
+name=$1; shift
+xrandr --newmode "$name" "$@" 2>/dev/null
+xrandr --addmode "$out" "$name"
+xrandr --output "$out" --mode "$name" --pos 0x0
+exit 0

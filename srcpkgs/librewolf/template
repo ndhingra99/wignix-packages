@@ -1,0 +1,149 @@
+# Template file for 'librewolf'
+pkgname=librewolf
+version=159.0.1
+revision=1
+_lwrel=1
+_llvmver=23
+archs="x86_64_core2 x86_64_sandy"
+build_helper="rust"
+hostmakedepends="unzip zip pkg-config perl python3
+ yasm rust cargo llvm${_llvmver} clang${_llvmver} lld${_llvmver} libclang${_llvmver}
+ nodejs cbindgen nasm which tar xz wasi-sdk
+ xvfb-run dbus mesa-dri vulkan-loader pciutils"
+makedepends="nss-devel libjpeg-turbo-devel gtk+3-devel
+ pixman-devel libevent-devel libnotify-devel libwebp-devel
+ libXrender-devel libXcomposite-devel libSM-devel libXt-devel rust-std
+ libXdamage-devel freetype-devel wasi-sdk alsa-lib-devel dbus-glib-devel
+ pulseaudio-devel libXScrnSaver-devel"
+depends="nss>=3.129 nspr>=4.39 desktop-file-utils hicolor-icon-theme pciutils libavcodec6"
+short_desc="LibreWolf web browser, built for this CPU baseline"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MPL-2.0 AND GPL-3.0-only AND LGPL-2.1-only AND LGPL-3.0-only"
+homepage="https://librewolf.net/"
+changelog="https://codeberg.org/librewolf/source/releases"
+distfiles="https://librewolf.dev/api/packages/librewolf/generic/librewolf-source/${version}-${_lwrel}/librewolf-${version}-${_lwrel}.source.tar.gz"
+checksum=955a51063d15612260d993fb70794dc28a8c6e33d0380193e91ce44570ee3ff3
+wrksrc="librewolf-${version}-${_lwrel}"
+lib32disabled=yes
+nocross=yes
+
+case "$XBPS_TARGET_MACHINE" in
+	x86_64_core2) _march=core2;;
+	x86_64_sandy) _march=sandybridge;;
+esac
+
+do_build() {
+	export CC=clang
+	export CXX=clang++
+	export AS=clang
+	export AR=llvm-ar
+	export NM=llvm-nm
+	export HOST_CC=clang
+	export HOST_CXX=clang++
+	export ASFLAGS="--target=${XBPS_TRIPLET}"
+	export CFLAGS="-O3 -march=${_march} -mtune=${_march}"
+	export CXXFLAGS="${CFLAGS}"
+	# Exported host flags would leak into the cargo environment.
+	unset HOST_CFLAGS
+	unset HOST_CXXFLAGS
+	export LDFLAGS="-Wl,-rpath=/usr/lib/librewolf"
+	export RUSTFLAGS="-C target-cpu=${_march}"
+
+	mv mozconfig .mozconfig
+	cat <<-! >>.mozconfig
+
+	ac_add_options --prefix=/usr
+	ac_add_options --libdir=/usr/lib
+	ac_add_options --host=${XBPS_TRIPLET}
+	ac_add_options --target=${XBPS_TRIPLET}
+	ac_add_options --enable-linker=lld
+	ac_add_options --disable-bootstrap
+	ac_add_options --with-libclang-path=/usr/lib
+	ac_add_options --enable-optimize="\${CFLAGS}"
+	ac_add_options --enable-path-remapping=c,rust
+	ac_add_options --enable-packed-relative-relocs
+	ac_add_options --disable-elf-hack
+	ac_add_options --disable-install-strip
+	ac_add_options --disable-strip
+	ac_add_options --disable-profiling
+	ac_add_options --disable-debug-symbols
+	ac_add_options --with-wasi-sysroot=/usr/share/wasi-sysroot
+
+	ac_add_options --enable-system-pixman
+	ac_add_options --with-system-ffi
+	ac_add_options --with-system-jpeg
+	ac_add_options --with-system-libevent
+	ac_add_options --with-system-nspr
+	ac_add_options --with-system-nss
+	ac_add_options --with-system-webp
+	ac_add_options --with-system-zlib
+	ac_add_options --without-system-png
+
+	ac_add_options --enable-dbus
+	ac_add_options --enable-necko-wifi
+	ac_add_options --disable-audio-backends
+	ac_add_options --enable-alsa
+	ac_add_options --enable-pulseaudio
+	ac_add_options --enable-default-toolkit=cairo-gtk3
+
+	mk_add_options MOZ_OBJDIR="${wrksrc}/obj"
+	!
+
+	if [ "$SOURCE_DATE_EPOCH" ]; then
+		export MOZ_BUILD_DATE=$(date --date "@$SOURCE_DATE_EPOCH" "+%Y%m%d%H%M%S")
+	fi
+
+	export MOZ_MAKE_FLAGS="${makejobs}"
+	export MOZ_NOSPAM=1
+	export MOZBUILD_STATE_PATH="${wrksrc}/mozbuild"
+	export MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=system
+
+	rm -f old-configure
+
+	cp .mozconfig{,.orig}
+	echo "ac_add_options --enable-profile-generate=cross" >> .mozconfig
+
+	./mach build
+	./mach package
+	LLVM_PROFDATA=llvm-profdata \
+	JARLOG_FILE="$PWD/jarlog" \
+	GDK_BACKEND=x11 \
+	LD_LIBRARY_PATH="$PWD/obj/dist/librewolf" \
+	XDG_RUNTIME_DIR="$(mktemp -d "${wrksrc}/pgo-runtime-XXXXXX")" \
+		xvfb-run -s "-screen 0 1920x1080x24 -nolisten local" \
+		dbus-run-session -- ./mach python build/pgo/profileserver.py
+
+	test -s merged.profdata
+	test -s jarlog
+
+	./mach clobber objdir
+
+	cp .mozconfig{.orig,}
+	cat <<-! >>.mozconfig
+	ac_add_options --enable-lto=cross,full
+	ac_add_options --enable-profile-use=cross
+	ac_add_options --with-pgo-profile-path=${PWD@Q}/merged.profdata
+	ac_add_options --with-pgo-jarlog=${PWD@Q}/jarlog
+	!
+
+	./mach build
+}
+
+do_install() {
+	export MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=system
+	export MOZBUILD_STATE_PATH="${wrksrc}/mozbuild"
+	DESTDIR="$DESTDIR" ./mach install
+
+	touch "${DESTDIR}/usr/lib/librewolf/is-packaged-app"
+
+	vinstall "${FILESDIR}/vendor.js" 644 usr/lib/librewolf/browser/defaults/preferences
+	vinstall "${FILESDIR}/librewolf.desktop" 644 usr/share/applications
+
+	for i in 16 22 24 32 48 64 128 256; do
+		vinstall "browser/branding/librewolf/default${i}.png" 644 \
+			"usr/share/icons/hicolor/${i}x${i}/apps" librewolf.png
+	done
+
+	rm -rf "${DESTDIR}/usr/"{include,lib/librewolf-devel,share/idl}
+	ln -sf librewolf "${DESTDIR}/usr/lib/librewolf/librewolf-bin"
+}

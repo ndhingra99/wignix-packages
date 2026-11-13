@@ -1,0 +1,13 @@
+The unlock dialog's first line is the program name and version; WigNix shows
+no heading there. Everything else on the dialog is untouched.
+--- a/driver/dialog.c
++++ b/driver/dialog.c
+@@ -1087,7 +1087,7 @@
+     *s = 0;
+     ws->heading_label = (char *) malloc (100);
+     ws->version = strdup(version);
+-    sprintf (ws->heading_label, "XScreenSaver %.4s, v%.10s", year, version);
++    ws->heading_label[0] = 0;
+ 
+     if (splash_p)
+       {

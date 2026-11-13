@@ -18,7 +18,9 @@ distfiles="https://gitlab.freedesktop.org/xorg/driver/xf86-video-intel/-/archive
 checksum=177b91518159088051b8298417e9e963cc955d1ce927bea5df17a778533fae3a
 lib32disabled=yes
 
-CFLAGS="-fcommon"
+# gnu17: sna_accel.c returns `false` where a RegionPtr is expected; C23's bool
+# `false` no longer converts to a pointer (autoconf 2.73 AC_PROG_CC picks gnu23).
+CFLAGS="-fcommon -std=gnu17"
 LDFLAGS="-Wl,-z,lazy"
 
 pre_configure() {

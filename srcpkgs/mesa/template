@@ -1,7 +1,7 @@
 # Template file for 'mesa'
 pkgname=mesa
 version=26.2.6
-revision=1
+revision=4
 build_style=meson
 build_helper="qemu"
 _llvmver=22
@@ -332,6 +332,8 @@ post_install() {
 	# this allows us to not have to ship these files in the current *-32bit packages
 	local arch=${XBPS_TARGET_MACHINE%-*}
 	local oarchs
+	# This fork's machine names carry a CPU suffix; the ICD files use the plain arch.
+	case "$arch" in x86_64_*) arch=x86_64;; esac
 	local olibdir="/usr/lib32/"
 	local owordsize=32
 	if [ "$XBPS_TARGET_WORDSIZE" = "32" ]; then

@@ -33,7 +33,7 @@ subpackages="gcc6-gcj gcc6-gcj-ecj libgcj-devel libgcj gcc6-gcj-jdk-compat"
 case "$XBPS_TARGET_MACHINE" in
 	i686) _triplet="i686-pc-linux-gnu";;
 	i686-musl) _triplet="i686-linux-musl";;
-	x86_64) _triplet="x86_64-unknown-linux-gnu";;
+	x86_64|x86_64_*) _triplet="x86_64-unknown-linux-gnu";;
 	x86_64-musl) _triplet="x86_64-linux-musl";;
 	armv5tel) _triplet="arm-linux-gnueabi";;
 	armv5tel-musl) _triplet="arm-linux-musleabi";;

@@ -211,6 +211,11 @@ do_configure() {
 		    s/sig_count='1281'/sig_count='129'/" config.sh
 }
 
+pre_build() {
+	# The sed above makes config.h stale; objects without that dependency race its rebuild.
+	make config.h
+}
+
 do_check() {
 	export LD="$CC"
 	export PERL_BUILD_PACKAGING=1

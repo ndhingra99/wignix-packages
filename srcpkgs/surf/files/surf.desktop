@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=surf
+GenericName=Web Browser
+Comment=Simple WebKit browser with tabs; Ctrl+g opens the address and search prompt
+Icon=surf
+Exec=surf-open %u
+Terminal=false
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Categories=Network;WebBrowser;

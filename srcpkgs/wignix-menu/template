@@ -1,0 +1,31 @@
+# Template file for 'wignix-menu'
+pkgname=wignix-menu
+version=0.20261109
+revision=19
+_commit=128001442d0e5a1c31ddda948e7424e7e68e064e
+build_style=cmake
+hostmakedepends="pkg-config qt5-qmake qt5-host-tools qt5-tools extra-cmake-modules"
+makedepends="qt5-devel qt5-x11extras-devel qt5-tools-devel kdbusaddons-devel
+ kwindowsystem-devel libdbusmenu-qt5-devel libqalculate-devel
+ libxcb-devel xcb-util-devel xcb-util-wm-devel libXcomposite-devel libXdamage-devel
+ libXrender-devel libX11-devel"
+depends="appmenu-gtk3-module gmenu-dbusmenu-proxy wpa_supplicant dhcpcd iproute2 sudo"
+short_desc="WigNix menu bar along the top of the screen (from helloSystem Menu)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-3.0-or-later"
+homepage="https://github.com/helloSystem/Menu"
+distfiles="https://github.com/helloSystem/Menu/archive/${_commit}.tar.gz"
+checksum=a92bb20f08eaff5c2320687061e50f9eb08cb9aab48264d56c376e243232a96a
+patch_args="-Np1"
+
+post_install() {
+	# The project forces its bundle prefix /System/Menu.app; keep it under /usr/lib.
+	vmkdir usr/lib
+	mv ${DESTDIR}/System/Menu.app ${DESTDIR}/usr/lib/wignix-menu
+	rmdir ${DESTDIR}/System
+	# Only the bar itself: no clock, window list, tray or volume plugins.
+	vbin ${FILESDIR}/wignix-menu
+	vinstall ${FILESDIR}/wignix-menu.qss 644 etc/xdg
+	# Address and service changes run through sudo with this helper.
+	vinstall ${FILESDIR}/wignix-netconf 755 usr/lib/wignix-menu
+}

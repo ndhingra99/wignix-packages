@@ -13,6 +13,9 @@ distfiles="https://github.com/libunwind/libunwind/releases/download/v${version}/
 checksum=be30d910e67f58d82e753231f1357f326a1a088acf126b21ff77e60aab19b90b
 # many test failures
 make_check=no
+# gnu17: tests/Gtest-nomalloc.c calls a `void *(*)()` pointer with an argument,
+# a zero-argument prototype in C23 (autoconf 2.73 AC_PROG_CC picks gnu23).
+CFLAGS="-std=gnu17"
 
 # Enable C++ exception handling (doesn't work too well on x86)
 case "$XBPS_TARGET_MACHINE" in

@@ -1,0 +1,27 @@
+# Template file for 'wmspaceweather'
+pkgname=wmspaceweather
+version=1.04
+revision=1
+_commit=251e851a9d59d8bd0263ba1eebe08196f98f6d0b
+build_wrksrc="wmspaceweather/wmSpaceWeather"
+build_style=gnu-makefile
+hostmakedepends="pkg-config"
+makedepends="libdockapp-devel libXpm-devel libXext-devel"
+depends="perl curl"
+short_desc="Window Maker dockapp showing the planetary Kp index and GOES fluxes"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmspaceweather"
+distfiles="https://github.com/window-maker/dockapps/archive/${_commit}.tar.gz"
+checksum=5f41d894542bd5ef85c6956e5909931e383bb8be5a90c2af7621f60dcdf9a2e6
+patch_args="-Np1"
+
+do_build() {
+	make CC="$CC" COPTS="$CFLAGS $LDFLAGS" INCDIR= LIBDIR=
+}
+
+do_install() {
+	vbin wmSpaceWeather
+	vbin GetKp
+	vman wmSpaceWeather.1
+}

@@ -1,0 +1,48 @@
+# Template file for 'wmaker-desktop'
+pkgname=wmaker-desktop
+version=1
+revision=6
+# GTK2/GTK3/Qt5/Qt6 look that matches the Window Maker setup, plus the three
+# applications on its root menu. Window Maker itself owns the WM defaults.
+depends="WindowMaker pcmanfm rxvt-unicode feh mpv greybird-themes gtk-engine-murrine
+ gnome-icon-theme adwaita-icon-theme qt5ct qt6ct
+ udisks2 polkit gvfs gvfs-smb gvfs-mtp gvfs-afc"
+short_desc="Window Maker desktop: pcmanfm, urxvt, browser and matching GTK/Qt theming"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-core2"
+conf_files="
+ /etc/xdg/mimeapps.list
+ /etc/gtk-2.0/gtkrc
+ /etc/gtk-3.0/settings.ini
+ /etc/xdg/qt5ct/qt5ct.conf
+ /etc/xdg/qt6ct/qt6ct.conf"
+
+case "$XBPS_TARGET_MACHINE" in
+	ppc*) depends+=" surf" ;;
+	*) depends+=" helium" ;;
+esac
+
+do_install() {
+	vinstall ${FILESDIR}/gtkrc-2.0 644 etc/gtk-2.0 gtkrc
+	vinstall ${FILESDIR}/settings.ini 644 etc/gtk-3.0
+	vinstall ${FILESDIR}/qt5ct.conf 644 etc/xdg/qt5ct
+	vinstall ${FILESDIR}/qt6ct.conf 644 etc/xdg/qt6ct
+	vinstall ${FILESDIR}/qt-theme.sh 644 etc/profile.d 10-qt-theme.sh
+	vinstall ${FILESDIR}/50-storage.rules 644 etc/polkit-1/rules.d
+	# pcmanfm opens images in feh, videos (and gif) in mpv, folders in itself.
+	vbin ${FILESDIR}/feh-open
+	vbin ${FILESDIR}/mpv-open
+	vinstall ${FILESDIR}/feh-open.desktop 644 usr/share/applications
+	vinstall ${FILESDIR}/mpv-open.desktop 644 usr/share/applications
+	vinstall ${FILESDIR}/mimeapps.list 644 etc/xdg
+	# Terminal=true entries open in urxvt; nchat gets an entry of its own.
+	vinstall ${FILESDIR}/libfm.conf 644 etc/skel/.config/libfm
+	# Geany in Terminus with the tree browser, project organizer, git change
+	# bar and language-server plugins on.
+	vinstall ${FILESDIR}/geany.conf 644 etc/skel/.config/geany
+	vinstall ${FILESDIR}/nchat.desktop 644 usr/share/applications
+	# xscreensaver as set up on the T60: one hack (headroom), 15 min timeout, lock
+	# after 5 min; every new user (and root, through the installer) starts from it.
+	vinstall ${FILESDIR}/xscreensaver 644 etc/skel .xscreensaver
+}

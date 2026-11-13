@@ -22,6 +22,9 @@ checksum=a7d2cc4c3d0c0ffe6aff7eb0029212f2b098313029126dcd12dc542723972379
 
 lib32disabled=yes
 disable_parallel_build=yes
+# gnu17: libvdehist.c typedefs `ssize_t ssize_fun()` for read/write pointers,
+# a zero-argument prototype in C23 (autoconf 2.73 AC_PROG_CC picks gnu23).
+CFLAGS="-std=gnu17"
 
 pre_configure() {
 	autoreconf -fi

@@ -1,23 +1,25 @@
 # Template file for 'usbmuxd'
 pkgname=usbmuxd
-version=1.1.1
+version=1.1.1.20251206
 revision=1
+_commit=3ded00c9985a5108cfc7591a309f9a23d57a8cba
 build_style=gnu-configure
 configure_args="--without-systemd"
 make_dirs="/var/lib/lockdown 0755 usbmux usbmux"
 hostmakedepends="pkg-config automake libtool"
-makedepends="libusb-devel libimobiledevice-devel"
+makedepends="libusb-devel libplist-devel libimobiledevice-devel libimobiledevice-glue-devel"
 short_desc="USB Multiplex Daemon"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later, LGPL-2.1-or-later"
 homepage="http://github.com/libimobiledevice/usbmuxd/"
 changelog="https://raw.githubusercontent.com/libimobiledevice/usbmuxd/master/NEWS"
-distfiles="http://github.com/libimobiledevice/usbmuxd/archive/${version}.tar.gz"
-checksum=e7ce30143e69d77fc5aa6fb0cb5f0cfcdbeff47eb1ac7fd90ac259a90de9fadd
+distfiles="https://github.com/libimobiledevice/usbmuxd/archive/${_commit}.tar.gz"
+checksum=fe4d04223b85add8bef6a2dd6452ef6f9bb1c0eb52ba036564c9aa8d1dd9dee2
 usbmux_homedir="/var/lib/lockdown"
 system_accounts="usbmux"
 
 pre_configure() {
+	printf '%s' "${version}" > .tarball-version
 	autoreconf -fi
 }
 

@@ -1,0 +1,23 @@
+# Template file for 'wmbio'
+pkgname=wmbio
+version=1.02
+revision=1
+build_wrksrc=src
+CFLAGS="-fcommon"
+makedepends="libXpm-devel libXext-devel libX11-devel"
+short_desc="Window Maker dockapp showing biorhythms from a birth date"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmbio"
+distfiles="https://downloads.sourceforge.net/project/wmbio/wmbio/wmbio-${version}/wmbio-${version}.tar.gz"
+checksum=165483b121f2af7ce2f09a62f0f9fbe02118960c281fe5f4eacad62de39a0dbf
+
+do_build() {
+	# The Makefile hard-codes cc and its flags.
+	$CC $CFLAGS $LDFLAGS -o wmbio wmbio.c wmgeneral.c -lXpm -lXext -lX11
+}
+
+do_install() {
+	vbin wmbio
+	vdoc ../README
+}

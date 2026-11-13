@@ -102,7 +102,7 @@ fi
 
 # only a few platform support JIT
 case "$XBPS_TARGET_MACHINE" in
-	aarch64|x86_64|riscv64)
+	aarch64|x86_64|x86_64_*|riscv64)
 		build_options_default+=" jit sampling_profiler"
 		;;
 	aarch64*|x86_64*|riscv64*)

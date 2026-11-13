@@ -1,0 +1,17 @@
+# Template file for 'wmweather+'
+pkgname=wmweather+
+version=2.18
+revision=1
+build_style=gnu-configure
+# Its own snprintf probes misread glibc; the C library versions are fine.
+configure_args="x_cv_func_snprintf_size=yes x_cv_func_vsnprintf_size=yes
+ x_cv_func_snprintf_null_ok=yes x_cv_func_vsnprintf_null_ok=yes
+ x_cv_func_snprintf_retval=yes x_cv_func_vsnprintf_retval=yes"
+hostmakedepends="pkg-config"
+makedepends="libX11-devel libXpm-devel libXext-devel libcurl-devel pcre-devel WindowMaker-devel"
+short_desc="Window Maker dockapp showing METAR weather, forecasts and radar"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmweather+"
+distfiles="http://deb.debian.org/debian/pool/main/w/wmweather+/wmweather+_${version}.orig.tar.gz"
+checksum=c0ca451aa8cd9f4fb7701e393b7288b56fb8cb358737481a9472949909194b6d

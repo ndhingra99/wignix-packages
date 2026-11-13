@@ -340,7 +340,7 @@ get_endian() {
         mips*)    echo "be";;
         ppc*le)   echo "le";;
         ppc*)     echo "be";;
-        x86_64)   echo "le";;
+        x86_64*)  echo "le";;
         riscv64)   echo "le";;
     esac
 }
@@ -368,7 +368,7 @@ get_wordsize() {
         mips*)    echo "32";;
         ppc64*)   echo "64";;
         ppc*)     echo "32";;
-        x86_64)   echo "64";;
+        x86_64*)  echo "64";;
         riscv64)   echo "64";;
     esac
 }
@@ -718,6 +718,8 @@ setup_pkg() {
         unset RANLIB_host STRIP_host OBJDUMP_host OBJCOPY_host NM_host READELF_host
         unset CFLAGS_host CXXFLAGS_host CPPFLAGS_host LDFLAGS_host FFLAGS_host
         unset RUSTFLAGS
+        # Native-arch CPU baseline for rustc (build-profile)
+        [ -n "$XBPS_TARGET_RUSTFLAGS" ] && export RUSTFLAGS="$XBPS_TARGET_RUSTFLAGS"
     fi
 
     # Setup some specific package vars.

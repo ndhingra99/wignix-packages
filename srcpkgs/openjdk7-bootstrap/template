@@ -85,7 +85,8 @@ skip_extraction="
 shlib_provides="libawt.so libawt_xawt.so libjava.so libjli.so libjvm.so libjawt.so"
 nocross=yes
 
-CFLAGS="-fcommon -fpermissive"
+# gnu17: the serviceability agent typedefs its own bool, a C23 keyword.
+CFLAGS="-fcommon -fpermissive -std=gnu17"
 
 post_extract() {
 	mv icedtea-*/* .

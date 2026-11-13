@@ -1,0 +1,45 @@
+#!/bin/sh
+# WigNix network helper, run through sudo by the menu bar.
+#   wignix-netconf dhcp IFACE [DNS...]
+#   wignix-netconf static IFACE ADDR/PREFIX [GATEWAY] [DNS...]
+#   wignix-netconf restart dhcpcd|wpa_supplicant
+#   wignix-netconf tz AREA/LOCATION        (points /etc/localtime at the zone)
+# Address settings are kept as an "interface" block in /etc/dhcpcd.conf.
+set -e
+conf=/etc/dhcpcd.conf
+cmd=$1; shift
+case "$cmd" in
+restart)
+    case "$1" in dhcpcd|wpa_supplicant) exec sv restart "$1" ;; esac
+    echo "unknown service: $1" >&2; exit 1 ;;
+dhcp|static)
+    iface=$1; shift
+    [ -n "$iface" ] && [ -d "/sys/class/net/$iface" ] || { echo "no such interface: $iface" >&2; exit 1; }
+    tmp=$(mktemp)
+    # drop the old block for this interface
+    awk -v i="$iface" '
+        /^[[:space:]]*interface[[:space:]]/ { skip = ($2 == i) }
+        /^[[:space:]]*(profile|ssid)[[:space:]]/ { skip = 0 }
+        !skip { print }' "$conf" > "$tmp" 2>/dev/null || :
+    if [ "$cmd" = static ]; then
+        addr=$1; gw=$2; shift 2 2>/dev/null || shift $#
+        printf '\ninterface %s\nstatic ip_address=%s\n' "$iface" "$addr" >> "$tmp"
+        [ -n "$gw" ] && printf 'static routers=%s\n' "$gw" >> "$tmp"
+        [ $# -gt 0 ] && printf 'static domain_name_servers=%s\n' "$*" >> "$tmp"
+    elif [ $# -gt 0 ]; then
+        printf '\ninterface %s\nstatic domain_name_servers=%s\n' "$iface" "$*" >> "$tmp"
+    fi
+    install -m 644 "$tmp" "$conf"; rm -f "$tmp"
+    exec sv restart dhcpcd ;;
+tz)
+    zone=$1
+    case "$zone" in
+        */*) ;;
+        *) echo "bad time zone: $zone" >&2; exit 1 ;;
+    esac
+    case "$zone" in *..*) echo "bad time zone: $zone" >&2; exit 1 ;; esac
+    [ -f "/usr/share/zoneinfo/$zone" ] || { echo "no such time zone: $zone" >&2; exit 1; }
+    exec ln -sf "/usr/share/zoneinfo/$zone" /etc/localtime ;;
+*)
+    echo "usage: wignix-netconf dhcp|static|restart|tz ..." >&2; exit 1 ;;
+esac

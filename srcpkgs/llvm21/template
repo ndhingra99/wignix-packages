@@ -70,7 +70,7 @@ build_options_default="clang clang_tools_extra lld libclc polly lldb
 
 # fails to build with libquadmth on musl
 case "$XBPS_TARGET_MACHINE" in
-	x86_64|i686) makedepends+=" libquadmath-devel" ;;
+	x86_64|x86_64_*|i686) makedepends+=" libquadmath-devel" ;;
 esac
 
 case "$XBPS_TARGET_MACHINE" in

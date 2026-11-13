@@ -1,0 +1,3 @@
+#!/bin/sh
+# The menu bar in Window Maker's greys.
+exec /usr/lib/wignix-menu/Menu -stylesheet /etc/xdg/wignix-menu.qss "$@"

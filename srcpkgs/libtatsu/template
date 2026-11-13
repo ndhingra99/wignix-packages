@@ -1,0 +1,24 @@
+# Template file for 'libtatsu'
+pkgname=libtatsu
+version=1.1.0
+revision=1
+build_style=gnu-configure
+configure_args="--disable-static"
+hostmakedepends="pkgconf"
+makedepends="libplist-devel libcurl-devel"
+short_desc="Library for Apple's Tatsu signing server"
+maintainer="Orphaned <orphan@voidlinux.org>"
+license="LGPL-2.1-or-later"
+homepage="https://libimobiledevice.org"
+distfiles="https://github.com/libimobiledevice/libtatsu/releases/download/${version}/libtatsu-${version}.tar.bz2"
+checksum=96c8abd97552a4a0c487c701aba9a65d590c338dd331058ffb38304290b696c7
+
+libtatsu-devel_package() {
+	depends="${makedepends} ${sourcepkg}>=${version}_${revision}"
+	short_desc+=" - development files"
+	pkg_install() {
+		vmove usr/include
+		vmove usr/lib/pkgconfig
+		vmove usr/lib/*.so
+	}
+}

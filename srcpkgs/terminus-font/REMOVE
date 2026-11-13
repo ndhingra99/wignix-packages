@@ -1,0 +1,5 @@
+case "${ACTION}" in
+purge)
+	rm -f etc/fonts/conf.d/75-yes-terminus.conf
+	;;
+esac

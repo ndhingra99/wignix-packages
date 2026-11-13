@@ -6,7 +6,7 @@ build_style=gnu-configure
 configure_args="--with-udevdir=/usr/lib/udev --disable-systemd
  --enable-sixaxis --enable-threads --enable-library --enable-deprecated
  --enable-external-ell --enable-mesh --enable-nfc --enable-experimental
- --enable-hid2hci"
+ --enable-hid2hci ac_cv_prog_cc_c23=no"
 hostmakedepends="automake flex libtool pkg-config python3-docutils"
 makedepends="cups-devel eudev-libudev-devel libglib-devel libical-devel
  readline-devel ell-devel json-c-devel"

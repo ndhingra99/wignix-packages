@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Image Viewer
+Comment=View images with feh, sized for the screen
+Exec=feh-open %F
+Icon=feh
+Terminal=false
+MimeType=image/jpeg;image/png;image/bmp;image/webp;image/tiff;image/svg+xml;image/x-xpixmap;image/x-portable-pixmap;
+Categories=Graphics;Viewer;

@@ -1,0 +1,22 @@
+# The FirePro D300/D500/D700 are GCN 1.0 (Southern Islands). radv and the
+# radeonsi VA-API path need the amdgpu kernel driver, which only claims SI
+# parts when told to on the kernel command line. gpu_recovery lets amdgpu
+# reset a hung FirePro instead of leaving the display dead. The MacPro6,1
+# needs VT-d off (intel_iommu=off) and only restarts reliably through the
+# PCI reset register (reboot=pci).
+_opts="radeon.si_support=0 amdgpu.si_support=1 amdgpu.gpu_recovery=1 intel_iommu=off reboot=pci"
+case "${ACTION}" in
+post)
+	if [ -f etc/default/grub ] && ! grep -q 'amdgpu.si_support=1' etc/default/grub; then
+		sed -i "s|^GRUB_CMDLINE_LINUX_DEFAULT=\"|&${_opts} |" etc/default/grub
+		# A system that already has a grub.cfg (not a fresh install) gets it regenerated.
+		if [ -f boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+			update-grub >/dev/null 2>&1 || true
+		fi
+	fi
+	# Enable the fan controller in the default runsvdir (what /var/service resolves to).
+	if [ -d etc/runit/runsvdir/default ] && [ ! -e etc/runit/runsvdir/default/pro-fan-ctl ]; then
+		ln -s /etc/sv/pro-fan-ctl etc/runit/runsvdir/default/pro-fan-ctl
+	fi
+	;;
+esac

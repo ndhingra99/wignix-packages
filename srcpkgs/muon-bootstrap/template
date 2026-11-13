@@ -21,6 +21,7 @@ do_build() {
 	CFLAGS=-DBOOTSTRAP_NO_SAMU ./bootstrap.sh stage1
 	stage1/muon-bootstrap setup -Dprefix=/usr \
 		-Dman-pages=disabled -Dsamurai=disabled \
+		-Dlibcurl=disabled -Dlibarchive=disabled -Dlibpkgconf=disabled \
 		build
 	samu -C build
 }

@@ -1,7 +1,7 @@
 # Template file for 'fortune-mod'
 pkgname=fortune-mod
 version=1.99.1
-revision=8
+revision=9
 hostmakedepends="recode"
 makedepends="recode-devel"
 short_desc="Implementation of the BSDGames 'fortune' program"
@@ -20,9 +20,10 @@ if [ "$CROSS_BUILD" ]; then
 fi
 
 do_build() {
-	vsed -i "s|^CFLAGS=.*|CFLAGS=${CFLAGS} -fsigned-char \$(DEFINES)|" Makefile
+	vsed -i "s|^CFLAGS=.*|CFLAGS=${CFLAGS} -Wno-implicit-function-declaration -fsigned-char \$(DEFINES)|" Makefile
 	vsed -i "s|^LDFLAGS=.*|LDFLAGS=${LDFLAGS}|" Makefile
 	vsed -i "s;u_int;uint;" util/strfile.h
+	vsed -i '1i #include <stdlib.h>' util/*.c fortune/fortune.c
 	case "$XBPS_TARGET_MACHINE" in
 		*-musl)
 			vsed -e "s;-DBSD_REGEX;-DPOSIX_REGEX;" -i Makefile

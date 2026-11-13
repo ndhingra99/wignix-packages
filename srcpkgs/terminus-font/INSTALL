@@ -1,0 +1,8 @@
+# Enable Terminus in fontconfig system-wide; the fontconfig trigger refreshes
+# the cache afterwards.
+case "${ACTION}" in
+post)
+	mkdir -p etc/fonts/conf.d
+	ln -sf ../conf.avail/75-yes-terminus.conf etc/fonts/conf.d/75-yes-terminus.conf
+	;;
+esac

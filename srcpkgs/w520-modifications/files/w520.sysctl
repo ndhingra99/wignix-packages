@@ -1,0 +1,17 @@
+# W520: 32 GB expected, zram swap.
+vm.swappiness=100
+vm.page-cluster=0
+vm.vfs_cache_pressure=50
+vm.dirty_background_bytes=268435456
+vm.dirty_bytes=1073741824
+vm.dirty_writeback_centisecs=1500
+vm.min_free_kbytes=98304
+vm.watermark_scale_factor=50
+vm.watermark_boost_factor=0
+vm.max_map_count=1048576
+fs.inotify.max_user_watches=524288
+fs.inotify.max_user_instances=1024
+net.core.rmem_max=16777216
+net.core.wmem_max=16777216
+net.ipv4.tcp_rmem=4096 131072 16777216
+net.ipv4.tcp_wmem=4096 65536 16777216

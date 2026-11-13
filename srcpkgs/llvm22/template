@@ -115,7 +115,13 @@ if [ "$build_option_offload" ]; then
 	configure_args+="
 	 -DLLVM_RUNTIME_TARGETS=default;amdgcn-amd-amdhsa;nvptx64-nvidia-cuda
 	 -DRUNTIMES_nvptx64-nvidia-cuda_LLVM_ENABLE_RUNTIMES=openmp
-	 -DRUNTIMES_amdgcn-amd-amdhsa_LLVM_ENABLE_RUNTIMES=openmp"
+	 -DRUNTIMES_amdgcn-amd-amdhsa_LLVM_ENABLE_RUNTIMES=openmp
+	 -DRUNTIMES_nvptx64-nvidia-cuda_CMAKE_C_FLAGS=
+	 -DRUNTIMES_nvptx64-nvidia-cuda_CMAKE_CXX_FLAGS=
+	 -DRUNTIMES_amdgcn-amd-amdhsa_CMAKE_C_FLAGS=
+	 -DRUNTIMES_amdgcn-amd-amdhsa_CMAKE_CXX_FLAGS=
+	 -DRUNTIMES_nvptx64-nvidia-cuda_CMAKE_ASM_FLAGS=
+	 -DRUNTIMES_amdgcn-amd-amdhsa_CMAKE_ASM_FLAGS="
 fi
 
 subpackages="
@@ -297,9 +303,6 @@ post_install() {
 	if [ "$CROSS_BUILD" ]; then
 		rm -vf ${DESTDIR}/${_llvm_bindir}/llvm-config-host
 	fi
-
-	cmake -DCMAKE_INSTALL_PREFIX=${DESTDIR}/usr \
-		-P ${wrksrc}/${build_wrksrc}/builddir_runtimes/cmake_install.cmake
 
 	# Can this be disabled some other way?
 	rm -vf ${DESTDIR}/usr/lib64

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Opens images in feh sized for the screen: anything larger than the screen is
+# shrunk to fit, anything at most half the screen each way is shown at 2x.
+geom=$(xrandr --current 2>/dev/null | awk '/ connected primary /{for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+x[0-9]+\+/) { sub(/\+.*/, "", $i); print $i; exit }}')
+[ -n "$geom" ] || geom=$(xdpyinfo 2>/dev/null | awk '/dimensions:/{print $2}')
+sw=${geom%x*}; sh=${geom#*x}
+set -- "$@"
+size=$(feh --list "$1" 2>/dev/null | awk 'NR == 2 {print $3, $4}')
+iw=${size% *}; ih=${size#* }
+if [ -n "$iw" ] && [ -n "$sw" ] && [ "$((iw * 2))" -le "$sw" ] && [ "$((ih * 2))" -le "$sh" ]; then
+    exec feh --zoom 200 -g "$((iw * 2))x$((ih * 2))" "$@"
+fi
+exec feh --scale-down "$@"

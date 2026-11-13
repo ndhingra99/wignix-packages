@@ -1,0 +1,13 @@
+# Template file for 'wmbattery'
+pkgname=wmbattery
+version=2.56
+revision=1
+build_style=gnu-configure
+hostmakedepends="pkg-config"
+makedepends="libXpm-devel libXext-devel libX11-devel upower-devel"
+short_desc="Window Maker dockapp showing battery charge, time left and AC state"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmbattery"
+distfiles="https://www.dockapps.net/download/wmbattery-${version}.tar.gz"
+checksum=659d7c1a11ab90f8a74f3f465f36665d4802d5f03a4799b49f1fdd15f1b7a188

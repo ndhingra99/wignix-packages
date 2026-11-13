@@ -1,0 +1,27 @@
+The DRI3 pixmap import initialises a radeon_surface for the shared buffer,
+but the surface manager only exists on R600 and later (radeon_kms.c creates it
+for ChipFamily >= R600, and radeon_alloc_pixmap_bo guards on it). On R300 to
+R500 the call fails, the import returns BadAlloc, and every DRI3 client draws
+into a buffer that is never shown. Guard it the same way, and check the
+prime import's result instead of the container.
+
+--- a/src/radeon_bo_helper.c
++++ b/src/radeon_bo_helper.c
+@@ -507,14 +507,14 @@ Bool radeon_set_shared_pixmap_backing(PixmapPtr ppix, void *fd_handle,
+ #endif
+ 
+     bo->bo.radeon = radeon_gem_bo_open_prime(info->bufmgr, ihandle, size);
+-    if (!bo)
++    if (!bo->bo.radeon)
+         goto error;
+ 
+     bo->ref_count = 1;
+     ret = radeon_set_pixmap_bo(ppix, bo);
+     if (!ret)
+ 	goto error;
+ 
+-    if (surface) {
++    if (surface && info->surf_man) {
+ 	struct radeon_exa_pixmap_priv *driver_priv;
+ 	uint32_t tiling_flags;
+ 

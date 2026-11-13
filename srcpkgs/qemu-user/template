@@ -108,7 +108,10 @@ post_install() {
 	done
 
 	vmkdir usr/share/binfmts
-	HOST_ARCH="${XBPS_TARGET_MACHINE%-musl}" scripts/qemu-binfmt-conf.sh --debian \
+	# This fork's machine names carry a CPU suffix the script does not know.
+	local _host=${XBPS_TARGET_MACHINE%-musl}
+	case "$_host" in x86_64_*) _host=x86_64;; esac
+	HOST_ARCH="$_host" scripts/qemu-binfmt-conf.sh --debian \
 		--exportdir "${DESTDIR}"/usr/share/binfmts --qemu-path /usr/bin \
 		--preserve-argv0 yes --persistent yes --credential yes
 }

@@ -1,0 +1,12 @@
+FcFreeTypeQuery() is declared in fcfreetype.h, which fontconfig.h does not
+include; GCC 14 treats the implicit declaration as an error.
+--- a/compose/asc-font.c
++++ b/compose/asc-font.c
+@@ -29,6 +29,7 @@
+
+ #include <glib/gstdio.h>
+ #include <fontconfig/fontconfig.h>
++#include <fontconfig/fcfreetype.h>
+ #include FT_SFNT_NAMES_H
+ #include FT_TRUETYPE_IDS_H
+ #include <pango/pango-language.h>

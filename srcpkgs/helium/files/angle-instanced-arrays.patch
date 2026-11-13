@@ -1,0 +1,18 @@
+ANGLE's GL backend reports instanced drawing as soon as the driver exposes
+GL_EXT_instanced_arrays, but only loads the glDraw*InstancedEXT entry points
+under GL_EXT_draw_instanced. Mesa's r300 (Radeon R300-R500) exposes the first
+without the second (instanced attributes work, gl_InstanceID does not), so the
+first instanced draw from Skia calls a null pointer and the GPU process dies
+with SIGSEGV. GL_EXT_instanced_arrays defines all three entry points.
+
+--- a/third_party/angle/src/libANGLE/renderer/gl/DispatchTableGL_autogen.cpp
++++ b/third_party/angle/src/libANGLE/renderer/gl/DispatchTableGL_autogen.cpp
+@@ -2080,6 +2080,8 @@
+ 
+     if (extensions.count("GL_EXT_instanced_arrays") != 0)
+     {
++        ASSIGN("glDrawArraysInstancedEXT", drawArraysInstanced);
++        ASSIGN("glDrawElementsInstancedEXT", drawElementsInstanced);
+         ASSIGN("glVertexAttribDivisorEXT", vertexAttribDivisor);
+     }
+ 

@@ -1,0 +1,5 @@
+case "$ACTION" in
+post)
+	usr/bin/nouveau-firmware-fetch || echo "No firmware yet: run nouveau-firmware-fetch once online."
+	;;
+esac

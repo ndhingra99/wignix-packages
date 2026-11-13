@@ -1,0 +1,14 @@
+# Template file for 'wignix-vnc'
+pkgname=wignix-vnc
+version=1
+revision=1
+depends="x11vnc wignix-display"
+short_desc="VNC mirror of the X display, headless capable, off by default"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-sandy"
+
+do_install() {
+	vsv x11vnc
+	vinstall ${FILESDIR}/wignix-vnc.conf 644 etc
+}

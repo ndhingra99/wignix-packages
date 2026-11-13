@@ -37,7 +37,7 @@ nocross="bootstrap package"
 
 # fails to build with libquadmth on musl
 case "$XBPS_TARGET_MACHINE" in
-	x86_64|i686) makedepends+=" libquadmath-devel" ;;
+	x86_64|x86_64_*|i686) makedepends+=" libquadmath-devel" ;;
 esac
 
 if [ "$XBPS_TARGET_LIBC" = "musl" ]; then

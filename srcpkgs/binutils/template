@@ -3,7 +3,10 @@ pkgname=binutils
 version=2.44
 revision=2
 bootstrap=yes
-hostmakedepends="pkgconf tar"
+hostmakedepends="pkgconf"
+if [ "$CHROOT_READY" ]; then
+	hostmakedepends+=" tar"
+fi
 makedepends="zlib-devel libzstd-devel"
 short_desc="GNU binary utilities"
 maintainer="Enno Boland <gottox@voidlinux.org>"

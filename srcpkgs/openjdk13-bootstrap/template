@@ -86,6 +86,8 @@ post_patch() {
 
 do_configure() {
 	CFLAGS=${CFLAGS/-D_FORTIFY_SOURCE=2/}
+	# gnu17: autoconf 2.73 would pick C23, and libnet's dlsym pointers are `()` prototypes.
+	CFLAGS+=" -std=gnu17"
 	CXXFLAGS=${CXXFLAGS/-D_FORTIFY_SOURCE=2/}
 
 	CFLAGS+=" -D_LARGE_FILE_SOURCE=1 -D_FILE_OFFSET_BITS=64"

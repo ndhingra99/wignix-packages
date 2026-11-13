@@ -1,0 +1,71 @@
+--- a/wmspaceweather/wmSpaceWeather/GetKp	2026-11-09 18:53:12.534843111 -0800
++++ b/wmspaceweather/wmSpaceWeather/GetKp	2026-11-09 18:54:59.883251717 -0800
+@@ -19,7 +19,7 @@
+     }
+ 
+ 
+-    $grabcmd = "cd /tmp; wget --passive-ftp --tries 2 -q ftp://ftp.swpc.noaa.gov/pub/latest/DGD.txt";
++    $grabcmd = "cd /tmp; curl -s -o /tmp/DGD.txt https://services.swpc.noaa.gov/text/daily-geomagnetic-indices.txt";
+     system "$grabcmd";
+ 
+ 
+@@ -42,13 +42,9 @@
+         chop;
+ 	if ($_ =~ /^\d{4} \d{2} \d{2}\s*\d*/ ){
+ 
+-	    $Date = $_;
+-
+-	    s/^(\d{4}) (\d{2}) (\d{2}).*\s{2,}(.*)/\4/;
+-	    s/([ -]{0,1}\d{1,2})([ -]{0,1}\d{1,2})([ -]{0,1}\d{1,2})([ -]{0,1}\d{1,2})([ -]{0,1}\d{1,2})([ -]{0,1}\d{1,2})([ -]{0,1}\d{1,2})([ -]{0,1}\d{1,2})/\1 \2 \3 \4 \5 \6 \7 \8/;
+-
+-	    $Date =~ s/^(\d{4}) (\d{2}) (\d{2}).*\s{2,}(.*)/\1\2\3/;
+-	    ($a, $b, $c, $d, $e, $f, $g, $h) = split(/\s{1,}/, $_);
++	    @cols = split(/\s+/, $_);
++	    $Date = $cols[0] . $cols[1] . $cols[2];
++	    ($a, $b, $c, $d, $e, $f, $g, $h) = @cols[-8 .. -1];
+ 
+ 	    $TimeTag = $Date*10 + 1; $Kp{$TimeTag} = $a;
+ 	    $TimeTag = $Date*10 + 2; $Kp{$TimeTag} = $b;
+@@ -68,7 +64,7 @@
+     #
+     # Add in very latest stuff
+     #
+-    $grabcmd = "cd /tmp; wget --passive-ftp --tries 2 -q ftp://ftp.swpc.noaa.gov/pub/latest/curind.txt";
++    $grabcmd = "cd /tmp; curl -s -o /tmp/curind.txt https://services.swpc.noaa.gov/text/current-space-weather-indices.txt";
+     system "$grabcmd";
+     %lmonstr = ( "Jan", 1, "Feb", 2, "Mar", 3, "Apr", 4, "May", 5, "Jun", 6, "Jul", 7, "Aug", 8, "Sep", 9, "Oct", 10, "Nov", 11, "Dec", 12);
+ 
+@@ -90,7 +86,7 @@
+ 		$Line = $_;
+ 	}
+ 
+-	if ($_ =~ /^\s{1,}[0-9e\.\+\-]{2,}\s{1,}[0-9e\.\+\-]{2,}\s{1,}[0-9e\.\+\-]{2,}\s{1,}[0-9e\.\+\-]{2,}\s{1,}[0-9e\.\+\-]{2,}\s{1,}[ABCMX]{1,}[0-9\.]{1,}\s{1,}[0-9-]{1,}/){
++	if ($_ =~ /^\s{1,}[0-9]\.[0-9]+e[+-][0-9]+\s{1,}[0-9]\.[0-9]+e[+-][0-9]+\s{1,}[0-9]\.[0-9]+e[+-][0-9]+\s{1,}[0-9]\.[0-9]+e[+-][0-9]+\s{1,}[0-9]\.[0-9]+e[+-][0-9]+\s{1,}[0-9\.\-]{1,}\s{1,}[0-9-]{1,}/){
+ 
+ 		$FluxLine = $_;
+ 
+@@ -136,7 +132,7 @@
+     open(TmpFile, ">/tmp/LatestKp.txt");
+     foreach $key  (sort keys %Result ) {
+ 	if ($Result{$key} > 10) { $Result{$key} = -1; }
+-	printf TmpFile "$key $Result{$key}\n";
++	printf TmpFile "$key %s\n", sprintf("%.0f", $Result{$key});
+     }
+ 
+ 
+@@ -144,7 +140,14 @@
+ 
+     $FluxLine =~ s/^\s*//;
+     if ($FluxLine =~ /\d/){
+-        ($E1, $E2, $P1, $P2, $P3, $Xray, $junk) = split(/\s{1,}/, $FluxLine);
++        ($P1, $P2, $P3, $E1, $Xflux, $junk) = split(/\s{1,}/, $FluxLine);
++        $E2 = $E1;
++        # GOES X-ray flux arrives in W/m2; the display wants the flare class.
++        if    ($Xflux >= 1e-4) { $Xray = sprintf("X%.1f", $Xflux / 1e-4); }
++        elsif ($Xflux >= 1e-5) { $Xray = sprintf("M%.1f", $Xflux / 1e-5); }
++        elsif ($Xflux >= 1e-6) { $Xray = sprintf("C%.1f", $Xflux / 1e-6); }
++        elsif ($Xflux >= 1e-7) { $Xray = sprintf("B%.1f", $Xflux / 1e-7); }
++        else                   { $Xray = sprintf("A%.1f", $Xflux / 1e-8); }
+ 
+     } else {
+ 	$E1 = -999;

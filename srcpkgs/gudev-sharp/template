@@ -1,0 +1,28 @@
+# Template file for 'gudev-sharp'
+# GTK# 3 binding of libgudev; the only release is the git head.
+pkgname=gudev-sharp
+version=3.0
+revision=6
+_commit=7bd450067365a8709e5005f4111ecf684d003efe
+build_style=gnu-configure
+hostmakedepends="automake libtool pkg-config mono gtk-sharp"
+makedepends="mono-devel gtk-sharp libgudev-devel"
+depends="gtk-sharp"
+short_desc="Mono bindings for libgudev (GTK# 3)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="LGPL-2.1-only"
+homepage="https://github.com/mono/gudev-sharp"
+distfiles="https://github.com/mono/gudev-sharp/archive/${_commit}.tar.gz>${pkgname}-${version}.tar.gz"
+checksum=6547d1013ef6e6b0a2339fc80b68d84c594f53710a6fe0592569081689e05fbf
+nocross=yes
+lib32disabled=yes
+
+pre_configure() {
+	# mono 6 ships mcs only
+	sed -i 's/\bgmcs\b/mcs/g' configure.ac
+	# the makefile compiles $(GENERATED_SOURCES) but never defines it, so the
+	# generated binding was left out of the assembly; the codegen writes into a
+	# namespace subdirectory, so find rather than a wildcard
+	sed -i 's|^sources = *$|sources =\nGENERATED_SOURCES = $(shell find generated -name "*.cs")|' gudev/Makefile.am
+	autoreconf -fi
+}

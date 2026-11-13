@@ -1,0 +1,26 @@
+# Template file for 'wmtrash'
+pkgname=wmtrash
+version=0.2
+revision=1
+_commit=251e851a9d59d8bd0263ba1eebe08196f98f6d0b
+build_wrksrc=wmtrash
+build_style=gnu-makefile
+hostmakedepends="pkg-config"
+makedepends="gtk+-devel libX11-devel"
+depends="pcmanfm"
+short_desc="Window Maker dockapp for the trash: click to browse, double right-click to empty"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-only"
+homepage="https://www.dockapps.net/wmtrash"
+distfiles="https://github.com/window-maker/dockapps/archive/${_commit}.tar.gz"
+checksum=5f41d894542bd5ef85c6956e5909931e383bb8be5a90c2af7621f60dcdf9a2e6
+conf_files="/etc/wmtrash/default.cf"
+
+
+do_install() {
+	vbin wmtrash
+	vmkdir usr/share/wmtrash
+	vcopy "conf/*.xpm" usr/share/wmtrash
+	# pcmanfm and the XDG trash instead of konqueror and ~/Desktop/Trash.
+	vinstall ${FILESDIR}/default.cf 644 etc/wmtrash
+}

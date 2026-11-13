@@ -1,7 +1,7 @@
 # Template file for 'glibc'
 pkgname=glibc
 version=2.41
-revision=1
+revision=2
 bootstrap=yes
 short_desc="GNU C library"
 maintainer="Enno Boland <gottox@voidlinux.org>"
@@ -148,13 +148,32 @@ do_install() {
 		msg_warn "localedef not available; skipping generation of C.UTF-8 locale\n"
 	fi
 
-	# create /etc/default/libc-locales
+	# create /etc/default/libc-locales with the locales the installer
+	# offers; ship only their sources (plus what they copy or include)
+	# and the UTF-8 charmap.
+	local _l _keep= _todo="en_US ja_JP zh_CN de_DE en_GB en_NZ ru_RU"
 	vinstall ${FILESDIR}/libc-locales 644 etc/default
-	sed -e "s|/| |g" \
-		-e 's|\\| |g' \
-		-e "s|SUPPORTED-LOCALES=||" \
-		-e "s|^|#|g" localedata/SUPPORTED \
-			>> "${DESTDIR}/etc/default/libc-locales"
+	for _l in $_todo; do
+		if [ "$_l" = en_US ]; then
+			echo "$_l.UTF-8 UTF-8"
+		else
+			echo "#$_l.UTF-8 UTF-8"
+		fi
+	done >> "${DESTDIR}/etc/default/libc-locales"
+	while set -- $_todo; [ $# -gt 0 ]; do
+		_l=$1; shift; _todo="$*"
+		case " $_keep " in *" $_l "*) continue;; esac
+		_keep="$_keep $_l"
+		_todo="$_todo $(sed -n 's/^[[:space:]]*\(copy\|include\)[[:space:]]\+"\([^"]*\)".*/\2/p' \
+			"${DESTDIR}/usr/share/i18n/locales/$_l")"
+	done
+	for _l in "${DESTDIR}"/usr/share/i18n/locales/*; do
+		case " $_keep " in
+			*" ${_l##*/} "*) ;;
+			*) rm -f "$_l" ;;
+		esac
+	done
+	find "${DESTDIR}/usr/share/i18n/charmaps" -type f ! -name UTF-8.gz -delete
 
 	# ldd is a bash script, so make it run as such.
 	replace_interpreter bash ${DESTDIR}/usr/bin/ldd

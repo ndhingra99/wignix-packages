@@ -1,0 +1,167 @@
+Generated proxy types live in another assembly and derive from BusObject;
+Mono 6 enforces type visibility, so the types they touch are public as in
+dbus-sharp 0.8.
+diff -Naur dbus-sharp-0.7/src/BusObject.cs dbus-sharp-0.7.pub/src/BusObject.cs
+--- a/src/BusObject.cs	2010-09-09 02:39:19.000000000 -0700
++++ b/src/BusObject.cs	2026-11-10 15:11:06.432471225 -0800
+@@ -9,7 +9,7 @@
+ 
+ namespace DBus
+ {
+-	class BusObject
++	public class BusObject
+ 	{
+ 		protected Connection conn;
+ 		string bus_name;
+diff -Naur dbus-sharp-0.7/src/MatchRule.cs dbus-sharp-0.7.pub/src/MatchRule.cs
+--- a/src/MatchRule.cs	2010-09-09 02:39:19.000000000 -0700
++++ b/src/MatchRule.cs	2026-11-10 15:11:06.466133382 -0800
+@@ -9,7 +9,7 @@
+ 
+ namespace DBus
+ {
+-	class MatchRule
++	public class MatchRule
+ 	{
+ 		public MessageType? MessageType;
+ 		public readonly SortedList<FieldCode,MatchTest> Fields = new SortedList<FieldCode,MatchTest> ();
+@@ -242,7 +242,7 @@
+ 		}
+ 	}
+ 
+-	struct ArgMatchTest
++	public struct ArgMatchTest
+ 	{
+ 		public int ArgNum;
+ 		public Signature Signature;
+@@ -269,7 +269,7 @@
+ 	}
+ 
+ 	/*
+-	class ArgMatchTest : MatchTest
++	public class ArgMatchTest : MatchTest
+ 	{
+ 		public int ArgNum;
+ 
+@@ -290,7 +290,7 @@
+ 	}
+ 	*/
+ 
+-	class MatchTest
++	public class MatchTest
+ 	{
+ 		public Signature Signature;
+ 		public object Value;
+diff -Naur dbus-sharp-0.7/src/Message.cs dbus-sharp-0.7.pub/src/Message.cs
+--- a/src/Message.cs	2010-09-09 02:39:19.000000000 -0700
++++ b/src/Message.cs	2026-11-10 15:11:06.468470866 -0800
+@@ -8,7 +8,7 @@
+ 
+ namespace DBus
+ {
+-	class Message
++	public class Message
+ 	{
+ 		public Message ()
+ 		{
+@@ -275,7 +275,7 @@
+ 		}
+ 	}
+ 
+-	partial class MessageReader
++	public partial class MessageReader
+ 	{
+ 		// Note: This method doesn't support aggregate signatures
+ 		public bool StepOver (Signature sig)
+diff -Naur dbus-sharp-0.7/src/MessageReader.cs dbus-sharp-0.7.pub/src/MessageReader.cs
+--- a/src/MessageReader.cs	2010-09-09 02:39:19.000000000 -0700
++++ b/src/MessageReader.cs	2026-11-10 15:11:06.475999294 -0800
+@@ -10,7 +10,7 @@
+ 
+ namespace DBus
+ {
+-	partial class MessageReader
++	public partial class MessageReader
+ 	{
+ 		protected EndianFlag endianness;
+ 		//protected byte[] data;
+diff -Naur dbus-sharp-0.7/src/MessageWriter.cs dbus-sharp-0.7.pub/src/MessageWriter.cs
+--- a/src/MessageWriter.cs	2010-09-09 02:39:19.000000000 -0700
++++ b/src/MessageWriter.cs	2026-11-10 15:11:06.479122920 -0800
+@@ -11,7 +11,7 @@
+ 
+ namespace DBus
+ {
+-	sealed class MessageWriter
++	public sealed class MessageWriter
+ 	{
+ 		EndianFlag endianness;
+ 		internal MemoryStream stream;
+diff -Naur dbus-sharp-0.7/src/Protocol.cs dbus-sharp-0.7.pub/src/Protocol.cs
+--- a/src/Protocol.cs	2010-09-09 02:39:19.000000000 -0700
++++ b/src/Protocol.cs	2026-11-10 15:11:06.490067490 -0800
+@@ -9,7 +9,7 @@
+ {
+ 	//yyyyuua{yv}
+ 	//struct Header
+-	class Header
++	public class Header
+ 	{
+ 		public EndianFlag Endianness;
+ 		public MessageType MessageType;
+@@ -179,7 +179,7 @@
+ 	}
+ 	*/
+ 
+-	enum MessageType : byte
++	public enum MessageType : byte
+ 	{
+ 		//This is an invalid type.
+ 		Invalid,
+@@ -193,7 +193,7 @@
+ 		Signal,
+ 	}
+ 
+-	enum FieldCode : byte
++	public enum FieldCode : byte
+ 	{
+ 		Invalid,
+ 			Path,
+@@ -209,14 +209,14 @@
+ #endif
+ 	}
+ 
+-	enum EndianFlag : byte
++	public enum EndianFlag : byte
+ 	{
+ 		Little = (byte)'l',
+ 		Big = (byte)'B',
+ 	}
+ 
+ 	[Flags]
+-	enum HeaderFlag : byte
++	public enum HeaderFlag : byte
+ 	{
+ 		None = 0,
+ 		NoReplyExpected = 0x1,
+diff -Naur dbus-sharp-0.7/src/Signature.cs dbus-sharp-0.7.pub/src/Signature.cs
+--- a/src/Signature.cs	2010-09-09 02:39:19.000000000 -0700
++++ b/src/Signature.cs	2026-11-10 15:11:06.500470548 -0800
+@@ -12,7 +12,7 @@
+ namespace DBus
+ {
+ 	//maybe this should be nullable?
+-	struct Signature
++	public struct Signature
+ 	{
+ 		//TODO: this class needs some work
+ 		//Data should probably include the null terminator
+@@ -864,7 +864,7 @@
+ 		Out,
+ 	}
+ 
+-	enum DType : byte
++	public enum DType : byte
+ 	{
+ 		Invalid = (byte)'\0',
+ 

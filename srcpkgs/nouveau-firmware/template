@@ -1,0 +1,19 @@
+# Template file for 'nouveau-firmware'
+# Ships only the MIT extractor. NVIDIA's firmware is downloaded and extracted on
+# the client, so this repository never redistributes it.
+pkgname=nouveau-firmware
+version=325.15
+revision=1
+archs="x86_64_sandy"
+depends="python3 curl tar gzip gawk"
+python_version=3
+short_desc="Fetches NVIDIA video firmware for nouveau on Fermi (VA-API decode)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://nouveau.freedesktop.org/VideoAcceleration.html"
+
+do_install() {
+	vinstall ${FILESDIR}/extract_firmware.py 644 usr/share/nouveau-firmware
+	vbin ${FILESDIR}/nouveau-firmware-fetch
+	vlicense ${FILESDIR}/extract_firmware.py LICENSE
+}

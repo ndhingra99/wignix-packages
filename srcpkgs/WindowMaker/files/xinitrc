@@ -1,0 +1,10 @@
+#!/bin/sh
+[ -r /etc/X11/Xresources ] && xrdb -merge /etc/X11/Xresources
+[ -r "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources"
+# Key repeat at 1.25x the X default of 25 per second.
+xset r rate 660 31
+# GTK applications hand their menus to the bar along the top.
+export GTK_MODULES=appmenu-gtk-module UBUNTU_MENUPROXY=1 XDG_SESSION_TYPE=x11
+# A session bus for the whole X session: Helium, notifications and portals
+# look for one; it ends with the window manager.
+exec dbus-run-session -- wmaker

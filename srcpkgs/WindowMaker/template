@@ -1,30 +1,44 @@
 # Template file for 'WindowMaker'
 pkgname=WindowMaker
 version=0.96.0
-revision=2
+revision=31
+patch_args="-Np1"
 build_style=gnu-configure
 configure_args="--enable-xinerama --localedir=/usr/share/locale
- --enable-usermenu --enable-modelock --enable-xrandr --enable-wmreplace
+ --enable-usermenu --enable-modelock --enable-randr --enable-wmreplace
  --disable-static LINGUAS=*"
 hostmakedepends="automake libtool gettext pkg-config"
 makedepends="libXinerama-devel libXrandr-devel libXmu-devel libXpm-devel
  libXft-devel libpng-devel tiff-devel giflib-devel fontconfig-devel
  libexif-devel"
+# The default autostart below launches these dockapps for every user.
+depends="nvm wignix-record wmmon wmcube wmbattery wmnd wmclock wmix pcmanfm xscreensaver scrot xprop terminus-font dbus"
 conf_files="
  /etc/WindowMaker/WindowMaker
  /etc/WindowMaker/WMRootMenu
  /etc/WindowMaker/WMWindowAttributes
  /etc/WindowMaker/WMState
- /etc/WindowMaker/WMGLOBAL"
+ /etc/WindowMaker/WMGLOBAL
+ /etc/X11/Xresources"
 short_desc="X11 window manager with a NEXTSTEP look and feel"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later, WTFPL"
 homepage="https://www.windowmaker.org/"
 changelog="http://www.windowmaker.org/news/"
-distfiles="https://github.com/window-maker/wmaker/releases/download/wmaker-${version}/WindowMaker-${version}.tar.gz"
-checksum=4fe130ba23cf4aa21c156ec8f01f748df537d0604ec06c6bbcec896df1926f6d
+_tiles=7ba9f79fc550df17a9a146c9e8be4c5dedf27a4b
+distfiles="https://github.com/window-maker/wmaker/releases/download/wmaker-${version}/WindowMaker-${version}.tar.gz
+ https://github.com/rann01/IRIX-tiles/archive/${_tiles}.tar.gz"
+checksum="4fe130ba23cf4aa21c156ec8f01f748df537d0604ec06c6bbcec896df1926f6d
+ 5fee62ee466f361c4a47296de031273892ed563d360187a39589165b4d9f13e1"
+skip_extraction="${_tiles}.tar.gz"
 # tests various things against documentation, doesn't make sense to run
 make_check=no
+
+post_extract() {
+	# SGI IRIX tiling backgrounds (rann01/IRIX-tiles); one is the default.
+	bsdtar -xzf ${XBPS_SRCDISTDIR}/${pkgname}-${version}/${_tiles}.tar.gz \
+		-C ${wrksrc} --strip-components=1 "IRIX-tiles-${_tiles}/IRIX tiles"
+}
 
 pre_configure() {
 	autoreconf -fi
@@ -36,6 +50,129 @@ post_configure() {
 
 post_install() {
 	vlicense COPYING.WTFPL
+	# wmaker.inst copies this into every new user's
+	# GNUstep/Library/WindowMaker/autostart: PipeWire, xscreensaver, the dockapps;
+	# wmclock takes the first dock slot, the others follow a second later.
+	# wmmon stays installed but wmcube shows the CPU load.
+	cat >> ${DESTDIR}/usr/share/WindowMaker/autostart.sh <<-'EOF'
+	pipewire &
+	xscreensaver -no-splash &
+	wignix-nolock &
+	# The menu bar along the top (wignix-menu package); the proxy turns GTK
+	# application menus into what the bar can show.
+	command -v gmenudbusmenuproxy >/dev/null && gmenudbusmenuproxy &
+	command -v wignix-menu >/dev/null && wignix-menu &
+	# First login with a network: the per-user LTS node through nvm.
+	if command -v wignix-node-setup >/dev/null && [ ! -d "$HOME/.nvm/versions/node" ] && ip route | grep -q '^default'; then
+		(sleep 20; urxvt -title "Node setup" -e wignix-node-setup) &
+	fi
+	wmclock &
+	(sleep 1; wmcube) &
+	(sleep 1; wmnd) &
+	(sleep 1; wmix) &
+	# wmbattery docks only where a battery is fitted (BAT0 or BAT1 present).
+	if grep -qs '^POWER_SUPPLY_PRESENT=1' /sys/class/power_supply/BAT[01]/uevent; then
+		(sleep 2; wmbattery) &
+	fi
+	EOF
+	# slim runs ~/.xinitrc; new users (and root, via the installer) get this one.
+	# It merges the system X resources (urxvt defaults) and then the user's own.
+	vinstall ${FILESDIR}/xinitrc 755 etc/skel .xinitrc
+	vbin ${FILESDIR}/wignix-screenshot
+	vbin ${FILESDIR}/wignix-nolock
+	vinstall ${FILESDIR}/Xresources 644 etc/X11 Xresources
+
+	# Root menu: urxvt, pcmanfm, the browser, Run, WPrefs, Info Panel, Log Out.
+	# wmaker.inst copies it with the other global defaults instead of running
+	# wmgenmenu, so every new user starts with this menu.
+	case "$XBPS_TARGET_MACHINE" in
+		ppc*) _browser=surf ;;
+		*) _browser=helium ;;
+	esac
+	sed "s/@BROWSER@/${_browser}/g" ${FILESDIR}/WMRootMenu \
+		> ${DESTDIR}/etc/WindowMaker/WMRootMenu
+	vsed -i ${DESTDIR}/usr/bin/wmaker.inst -e '/^\tGenerateMenu$/d'
+
+	# Workspaces 1 to 10, always, on Super+1 to Super+0; there is no menu to add
+	# or remove them. Without this list Window Maker starts with one.
+	sed -i '$d' ${DESTDIR}/etc/WindowMaker/WMState
+	cat >> ${DESTDIR}/etc/WindowMaker/WMState <<-'EOF'
+		  Workspaces = (
+		    { Name = "Workspace 1"; },
+		    { Name = "Workspace 2"; },
+		    { Name = "Workspace 3"; },
+		    { Name = "Workspace 4"; },
+		    { Name = "Workspace 5"; },
+		    { Name = "Workspace 6"; },
+		    { Name = "Workspace 7"; },
+		    { Name = "Workspace 8"; },
+		    { Name = "Workspace 9"; },
+		    { Name = "Workspace 10"; }
+		  );
+		}
+	EOF
+
+	# Window Maker's own icons for the terminal and the file manager, even when
+	# the application offers one of its own.
+	sed -i '/^  "\*" = /i\
+  urxvt.URxvt = {Icon = Terminal.tiff; AlwaysUserIcon = Yes;};\
+  pcmanfm.Pcmanfm = {Icon = Drawer.tiff; AlwaysUserIcon = Yes;};' \
+		${DESTDIR}/etc/WindowMaker/WMWindowAttributes
+
+	# Backgrounds: system copy for the default below, plus one in every new
+	# user's ~/Pictures/Backgrounds.
+	vmkdir usr/share/WindowMaker/Backgrounds/IRIX
+	vmkdir etc/skel/Pictures/Backgrounds
+	cp "IRIX tiles/"*.png ${DESTDIR}/usr/share/WindowMaker/Backgrounds/IRIX/
+	cp "IRIX tiles/"*.png ${DESTDIR}/etc/skel/Pictures/Backgrounds/
+
+	# Global defaults: the terminal's Terminus face everywhere, Super as the modifier, no dock or clip (dockapps sit at
+	# their default icon positions), no workspace switching while dragging,
+	# Super+d run dialog, Super+N / Super+Shift+N workspaces, tiled IRIX
+	# background. Everything else stays upstream.
+	_wm=${DESTDIR}/etc/WindowMaker/WindowMaker
+	for _k in ModifierKey DisableDock DisableClip DontLinkWorkspaces WorkspaceBack \
+		RunKey CloseKey Workspace{1..10}Key MoveToWorkspace{1..10}Key \
+		WindowTitleFont MenuTitleFont MenuTextFont IconTitleFont ClipTitleFont LargeDisplayFont; do
+		sed -i "/^\s*${_k} = /d" ${_wm}
+	done
+	sed -i '$d' ${_wm}
+	cat >> ${_wm} <<-'EOF'
+		ModifierKey = Mod4;
+		WindowTitleFont = "Terminus:bold:pixelsize=16";
+		MenuTitleFont = "Terminus:bold:pixelsize=16";
+		MenuTextFont = "Terminus:pixelsize=16";
+		IconTitleFont = "Terminus:pixelsize=12";
+		ClipTitleFont = "Terminus:bold:pixelsize=12";
+		LargeDisplayFont = "Terminus:bold:pixelsize=32";
+		DisableDock = YES;
+		DisableClip = YES;
+		DontLinkWorkspaces = YES;
+		WorkspaceBack = (tpixmap, "/usr/share/WindowMaker/Backgrounds/IRIX/Scatter Classic.png", black);
+		RunKey = "Mod4+d";
+		CloseKey = "Mod4+Shift+q";
+		Workspace1Key = "Mod4+1";
+		Workspace2Key = "Mod4+2";
+		Workspace3Key = "Mod4+3";
+		Workspace4Key = "Mod4+4";
+		Workspace5Key = "Mod4+5";
+		Workspace6Key = "Mod4+6";
+		Workspace7Key = "Mod4+7";
+		Workspace8Key = "Mod4+8";
+		Workspace9Key = "Mod4+9";
+		Workspace10Key = "Mod4+0";
+		MoveToWorkspace1Key = "Mod4+Shift+1";
+		MoveToWorkspace2Key = "Mod4+Shift+2";
+		MoveToWorkspace3Key = "Mod4+Shift+3";
+		MoveToWorkspace4Key = "Mod4+Shift+4";
+		MoveToWorkspace5Key = "Mod4+Shift+5";
+		MoveToWorkspace6Key = "Mod4+Shift+6";
+		MoveToWorkspace7Key = "Mod4+Shift+7";
+		MoveToWorkspace8Key = "Mod4+Shift+8";
+		MoveToWorkspace9Key = "Mod4+Shift+9";
+		MoveToWorkspace10Key = "Mod4+Shift+0";
+	}
+	EOF
 }
 
 WindowMaker-devel_package() {

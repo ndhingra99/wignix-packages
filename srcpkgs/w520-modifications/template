@@ -1,0 +1,20 @@
+# Template file for 'w520-modifications'
+pkgname=w520-modifications
+version=1
+revision=3
+depends="mesa-dri mesa-nouveau-dri mesa-vaapi nouveau-firmware libva-intel-driver libva-utils tp_smapi-modules"
+short_desc="ThinkPad W520 tuning: HD3000 + Quadro 2000M (nouveau) Optimus"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-sandy"
+
+do_install() {
+	# The tp_smapi hdaps driver has no DMI autoload; wmhdaps and hdapsd need it up.
+	vinstall ${FILESDIR}/hdaps.conf 644 etc/modules-load.d
+	vinstall ${FILESDIR}/20-gpu.conf 644 usr/share/X11/xorg.conf.d
+	vinstall ${FILESDIR}/w520-gpu.sh 644 etc/profile.d
+	vinstall ${FILESDIR}/mpv.conf 644 etc/mpv
+	vinstall ${FILESDIR}/w520.sysctl 644 usr/lib/sysctl.d 90-w520.conf
+	vinstall ${FILESDIR}/helium-flags.conf 644 etc/helium/flags.d w520.conf
+	vbin ${FILESDIR}/prime-run
+}

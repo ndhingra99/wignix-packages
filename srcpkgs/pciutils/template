@@ -16,13 +16,13 @@ checksum=e31c79722dbbe9d2906b92996ce295268e54d4342fefe3ff476caa613e51be2a
 do_build() {
 	make OPT="${CFLAGS}" SHARED=no AR=${AR} \
 		RANLIB=${RANLIB} PREFIX=/usr CC=${CC} \
-		HOST=${XBPS_TARGET_MACHINE%-musl}-linux ZLIB=yes \
+		HOST=${XBPS_TARGET_MACHINE%_sandy}-linux ZLIB=yes \
 		SHAREDIR=/usr/share/hwdata MANDIR=/usr/share/man all
 	cp lib/libpci.a ${XBPS_MASTERDIR}/tmp
 	make clean
 	make OPT="${CFLAGS}" SHARED=yes AR=${AR} \
 		RANLIB=${RANLIB} PREFIX=/usr CC=${CC} \
-		HOST=${XBPS_TARGET_MACHINE%-musl}-linux ZLIB=yes \
+		HOST=${XBPS_TARGET_MACHINE%_sandy}-linux ZLIB=yes \
 		SHAREDIR=/usr/share/hwdata MANDIR=/usr/share/man all
 }
 

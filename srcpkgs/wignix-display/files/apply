@@ -1,0 +1,48 @@
+#!/bin/sh
+# Configure the outputs of display :0 after a DRM hotplug event.
+# A newly connected monitor comes up at its preferred mode next to the
+# primary output (PLACE in /etc/wignix-display.conf); an output whose
+# monitor is gone is switched off; a forced headless output is released as
+# soon as a real monitor is present, which then takes over the same screen.
+export DISPLAY=:0 XAUTHORITY=/var/run/slim.auth
+[ -r /etc/wignix-display.conf ] && . /etc/wignix-display.conf
+[ -S /tmp/.X11-unix/X0 ] || exit 0
+sleep 2	# let the kernel finish probing the connector
+state=/run/wignix-display
+forced=$(cat $state/forced 2>/dev/null)
+xr=$(xrandr --query 2>/dev/null) || exit 0
+
+# xrandr names an HDMI output HDMI-n; the kernel's connector is HDMI-A-n.
+sysfs_status() {
+	case "$1" in
+		HDMI-*) ls /sys/class/drm/card*-HDMI-A-${1#HDMI-}/status 2>/dev/null | head -1 ;;
+		*) ls /sys/class/drm/card*-$1/status 2>/dev/null | head -1 ;;
+	esac
+}
+
+primary=$(printf '%s\n' "$xr" | awk '/ connected primary/ {print $1; exit}')
+[ -n "$primary" ] || primary=$(printf '%s\n' "$xr" | awk -v f="$forced" '/ connected/ && $1 != f {print $1; exit}')
+
+# Connected outputs that are not active yet.
+printf '%s\n' "$xr" | awk '/ connected/ && $0 !~ /[0-9]+x[0-9]+\+[0-9]+\+[0-9]+/ {print $1}' | while read -r o; do
+	[ "$o" = "$forced" ] && continue
+	if [ -n "$forced" ] || [ -z "$primary" ] || [ "$o" = "$primary" ]; then
+		xrandr --output "$o" --auto --pos 0x0
+	else
+		xrandr --output "$o" --auto --${PLACE:-right-of} "$primary"
+	fi
+done
+
+# Active outputs whose monitor is gone.
+printf '%s\n' "$xr" | awk '/ disconnected/ && /[0-9]+x[0-9]+\+[0-9]+\+[0-9]+/ {print $1}' | while read -r o; do
+	xrandr --output "$o" --off
+done
+
+# A real monitor is present: drop the forced headless output.
+if [ -n "$forced" ] && printf '%s\n' "$xr" | grep -v "^$forced " | grep -q ' connected'; then
+	xrandr --output "$forced" --off
+	s=$(sysfs_status "$forced")
+	[ -n "$s" ] && echo detect > "$s"
+	rm -f $state/forced
+fi
+exit 0

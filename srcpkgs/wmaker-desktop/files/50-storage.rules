@@ -1,0 +1,13 @@
+// Members of the storage group (the installer's default for new users) mount,
+// unmount, unlock and eject drives through udisks2 without a password, which
+// is what pcmanfm asks for when a disk, phone or share is opened.
+polkit.addRule(function(action, subject) {
+    if (subject.isInGroup("storage") &&
+        (action.id.indexOf("org.freedesktop.udisks2.filesystem-mount") == 0 ||
+         action.id.indexOf("org.freedesktop.udisks2.filesystem-unmount") == 0 ||
+         action.id.indexOf("org.freedesktop.udisks2.encrypted-unlock") == 0 ||
+         action.id == "org.freedesktop.udisks2.eject-media" ||
+         action.id == "org.freedesktop.udisks2.power-off-drive")) {
+        return polkit.Result.YES;
+    }
+});

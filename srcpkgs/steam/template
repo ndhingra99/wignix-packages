@@ -2,7 +2,7 @@
 pkgname=steam
 version=1.0.0.87
 revision=1
-archs="i686 x86_64"
+archs="i686 x86_64 x86_64_core2 x86_64_sandy"
 depends="zenity xz curl dbus freetype gdk-pixbuf hicolor-icon-theme desktop-file-utils
  liberation-fonts-ttf file tar bash coreutils lsof steam-udev-rules"
 short_desc="Digital distribution client bootstrap package - Valve's steam client"

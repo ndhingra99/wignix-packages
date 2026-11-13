@@ -1,0 +1,3 @@
+#!/bin/sh
+# udev RUN hook: the real work runs detached, udev does not wait for X.
+exec setsid -f /usr/lib/wignix-display/apply >/dev/null 2>&1

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Video Player
+Comment=Play videos with mpv; gif and webm loop
+Exec=mpv-open %F
+Icon=mpv
+Terminal=false
+MimeType=video/mp4;video/webm;video/x-matroska;video/x-msvideo;video/quicktime;video/mpeg;video/x-flv;video/ogg;video/3gpp;video/x-ms-wmv;video/x-m4v;image/gif;audio/mpeg;audio/flac;audio/ogg;audio/x-wav;
+Categories=AudioVideo;Video;Player;

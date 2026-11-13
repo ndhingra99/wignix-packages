@@ -1,0 +1,22 @@
+# Template file for 'wmeyes'
+pkgname=wmeyes
+version=1.2
+revision=1
+makedepends="libXpm-devel libXmu-devel libXt-devel libXext-devel libX11-devel"
+short_desc="Window Maker dockapp with a pair of eyes that follow the pointer"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://www.dockapps.net/wmeyes"
+distfiles="http://distcache.freebsd.org/ports-distfiles/wmeyes-${version}.tar.gz"
+checksum=c09c88d4915cb06ddf116f474d33ecd9c5d813103c350d1817c72e8cc33ae551
+
+do_build() {
+	# The Imakefile needs xmkmf; one compiler line does the same job.
+	$CC $CFLAGS $LDFLAGS -o wmeyes wmeyes.c -lXpm -lXmu -lXt -lXext -lX11 -lm
+}
+
+do_install() {
+	vbin wmeyes
+	vlicense LICENSE
+	vdoc README
+}

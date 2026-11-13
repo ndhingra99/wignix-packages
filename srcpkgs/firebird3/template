@@ -38,7 +38,9 @@ replaces="firebird>=0"
 nocross="Fails to build gpre_boot for host but builds for target"
 
 CFLAGS="-fno-strict-aliasing"
-CXXFLAGS="-fno-delete-null-pointer-checks -Wno-deprecated -Wno-deprecated-declarations"
+# Firebird only uses ICU's C API (loaded with dlopen); the C++ parts of the
+# ICU headers need C++17, while this code base is built as gnu++03.
+CXXFLAGS="-fno-delete-null-pointer-checks -Wno-deprecated -Wno-deprecated-declarations -DU_SHOW_CPLUSPLUS_API=0 -DU_SHOW_CPLUSPLUS_HEADER_API=0"
 
 if [ "$CROSS_BUILD" ]; then
 	configure_args+=" --enable-binreloc"

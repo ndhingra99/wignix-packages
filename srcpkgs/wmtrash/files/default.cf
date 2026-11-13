@@ -1,0 +1,5 @@
+# Config file for wmtrash
+
+filemanager = pcmanfm
+trashpath = ~/.local/share/Trash/files
+trashicon = trash.xpm

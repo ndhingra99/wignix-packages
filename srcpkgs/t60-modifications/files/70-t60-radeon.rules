@@ -1,0 +1,3 @@
+# The X1400 only knows the profile method; "auto" runs the high profile on
+# AC and the mid profile on battery, switched by the driver itself.
+ACTION=="add", SUBSYSTEM=="drm", KERNEL=="card0", DRIVERS=="radeon", ATTR{device/power_profile}="auto"

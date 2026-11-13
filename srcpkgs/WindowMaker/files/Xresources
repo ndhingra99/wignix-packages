@@ -1,0 +1,11 @@
+! System-wide X resources, merged by /etc/skel/.xinitrc before ~/.Xresources.
+! urxvt: Terminus (terminus-font) with DejaVu Sans Mono fallback.
+Rxvt.font: xft:Terminus:pixelsize=16,xft:DejaVu Sans Mono:pixelsize=15
+URxvt.boldFont: xft:Terminus:bold:pixelsize=16
+Rxvt.background: black
+Rxvt.foreground: orange
+URxvt.iso14755:    false
+URxvt.iso14755_52: false
+URxvt.keysym.Shift-Control-C: eval:selection_to_clipboard
+URxvt.keysym.Shift-Control-V: eval:paste_clipboard
+URxvt.perl-ext-common: default,-confirm-paste

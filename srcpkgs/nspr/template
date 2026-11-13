@@ -15,6 +15,10 @@ checksum=c0c1884c627f3db7a783f7c7314c695226b2043696791d15519e7e0578c19bdc
 
 if [ "$XBPS_TARGET_WORDSIZE" = 64 ]; then
 	configure_args+=" --enable-64bit"
+else
+	# The build-time nsinstall stats the source tree; without large-file
+	# support a 32-bit build gets EOVERFLOW on 64-bit inode numbers (XFS).
+	CFLAGS+=" -D_FILE_OFFSET_BITS=64"
 fi
 
 if [ "$CROSS_BUILD" ]; then

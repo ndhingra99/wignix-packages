@@ -1,0 +1,22 @@
+# Template file for 't60-modifications'
+pkgname=t60-modifications
+version=1
+revision=6
+depends="xf86-video-intel xf86-video-ati mesa-dri mesa-ati-dri tp_smapi-modules hdapsd thinkfan"
+short_desc="ThinkPad T60/T60p tuning: Xorg DRI2, GL limits, power"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-core2"
+
+do_install() {
+	# hdaps and tp_smapi have no DMI autoload; the dockapp, hdapsd and the
+	# battery thresholds need them up.
+	vinstall ${FILESDIR}/hdaps.conf 644 etc/modules-load.d
+	vinstall ${FILESDIR}/10-t60.conf 644 etc/tlp.d
+	vinstall ${FILESDIR}/70-t60-radeon.rules 644 usr/lib/udev/rules.d
+	vinstall ${FILESDIR}/20-t60-dri2.conf 644 usr/share/X11/xorg.conf.d
+	vinstall ${FILESDIR}/t60-gl.sh 644 etc/profile.d
+	vinstall ${FILESDIR}/t60.sysctl 644 usr/lib/sysctl.d 90-t60.conf
+	vinstall ${FILESDIR}/mpv.conf 644 etc/mpv
+	vinstall ${FILESDIR}/helium-t60.conf 644 etc/helium/flags.d
+}

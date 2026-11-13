@@ -1,0 +1,13 @@
+#!/bin/sh
+# Mirrors display :0, whatever is on it: slim's login box or the session
+# behind it. With no monitor connected, wignix-display forces an output on
+# first so the display has a screen; a monitor plugged in later shows the
+# same screen.
+exec 2>&1
+[ -r /etc/wignix-vnc.conf ] && . /etc/wignix-vnc.conf
+until [ -S /tmp/.X11-unix/X0 ] && [ -r /var/run/slim.auth ]; do
+	sleep 2
+done
+/usr/lib/wignix-display/headless
+exec x11vnc -display :0 -auth /var/run/slim.auth -localhost -nopw -shared \
+	-forever -xrandr -nap -quiet -rfbport "${VNC_PORT:-5900}" ${VNC_OPTS}

@@ -1,13 +1,15 @@
 # Template file for 'slim'
 pkgname=slim
 version=1.3.6
-revision=14
+revision=16
 build_style=cmake
 configure_args="-DUSE_CONSOLEKIT=no -DUSE_PAM=yes"
 conf_files="/etc/slim.conf /etc/pam.d/slim"
 hostmakedepends="pkg-config"
 makedepends="libpng-devel freetype-devel libjpeg-turbo-devel libXrandr-devel
- libXmu-devel libXft-devel pam-devel"
+ libXmu-devel libXft-devel pam-devel libxcrypt-devel"
+# The bundled wmaker theme renders with Nimbus Sans.
+depends="gsfonts"
 short_desc="Desktop-independent graphical login manager for X11"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later"
@@ -24,4 +26,8 @@ post_install() {
 	vsv slim
 	vinstall ${FILESDIR}/slim.pam 644 etc/pam.d slim
 	rm -rf ${DESTDIR}/lib/systemd
+	# NeXT-style Window Maker login theme, selected by default.
+	vmkdir usr/share/slim/themes
+	vcopy ${FILESDIR}/wmaker usr/share/slim/themes
+	vsed -i ${DESTDIR}/etc/slim.conf -e 's/^current_theme .*/current_theme       wmaker/'
 }

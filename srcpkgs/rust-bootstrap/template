@@ -34,7 +34,7 @@ case "$XBPS_TARGET_MACHINE" in
 		 17d94ac00b3a5ae896022aabd9e73fb56f01881c9bd3d5095e08d9c9e608f4ac
 		 b13902a225a6109588de09167831da111c70a30bedb2d9b9754d9fb13dc6e558"
 		;;
-	x86_64)
+	x86_64|x86_64_*)
 		distfiles="
 		 ${_bootstrap_url}/rustc-${version}-x86_64-unknown-linux-gnu.tar.xz
 		 ${_bootstrap_url}/rust-std-${version}-x86_64-unknown-linux-gnu.tar.xz"

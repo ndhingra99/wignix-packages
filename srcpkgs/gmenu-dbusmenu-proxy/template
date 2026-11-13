@@ -1,0 +1,22 @@
+# Template file for 'gmenu-dbusmenu-proxy'
+pkgname=gmenu-dbusmenu-proxy
+version=5.27.11
+revision=1
+build_wrksrc=gmenu-dbusmenu-proxy
+build_style=cmake
+hostmakedepends="pkg-config extra-cmake-modules qt5-qmake qt5-host-tools"
+makedepends="qt5-devel qt5-x11extras-devel kcoreaddons-devel kconfig-devel
+ kwindowsystem-devel libxcb-devel xcb-util-devel"
+short_desc="Shows GTK application menus (GMenuModel) to DBusMenu global menu bars"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="LGPL-2.1-or-later"
+homepage="https://invent.kde.org/plasma/plasma-workspace"
+distfiles="https://download.kde.org/stable/plasma/${version}/plasma-workspace-${version}.tar.xz"
+checksum=07d69bc43660ec5335f250abb34c1059cef6cc64833838a7f0f749a4b4ee7add
+
+post_patch() {
+	# Only this one daemon, with its own build file.
+	cp ${FILESDIR}/CMakeLists.txt ${wrksrc}/gmenu-dbusmenu-proxy/CMakeLists.txt
+	# std::chrono_literals needs its header spelled out with this compiler.
+	vsed -i '1i #include <chrono>' ${wrksrc}/gmenu-dbusmenu-proxy/menuproxy.cpp
+}

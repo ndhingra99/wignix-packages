@@ -1,0 +1,6 @@
+#!/bin/sh
+# gif and webm loop forever; everything else plays once.
+case "$(file -b --mime-type "$1" 2>/dev/null)" in
+    image/gif|video/webm) exec mpv --loop-file=inf "$@" ;;
+esac
+exec mpv "$@"

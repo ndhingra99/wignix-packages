@@ -7,6 +7,8 @@ configure_args="--disable-system-aot"
 hostmakedepends="perl python3 cmake which gettext"
 makedepends="zlib-devel libX11-devel libgdiplus-devel"
 depends="ca-certificates python3-Pillow"
+# the bundled btls CMake project predates CMake 4
+export CMAKE_POLICY_VERSION_MINIMUM=3.5
 short_desc="Free implementation of the .NET platform including runtime and compiler"
 maintainer="Helmut Pozimski <helmut@pozimski.eu>"
 license="MIT, BSD-3-Clause, GPL-2.0-or-later, LGPL-2.0-or-later, MPL-1.1"

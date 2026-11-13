@@ -1,6 +1,6 @@
 # Template file for 'umockdev'
 pkgname=umockdev
-version=0.17.13
+version=0.19.9
 revision=1
 build_style=meson
 build_helper="gir"
@@ -12,7 +12,7 @@ maintainer="oreo639 <oreo6391@gmail.com>"
 license="LGPL-2.1-or-later"
 homepage="https://github.com/martinpitt/umockdev"
 distfiles="https://github.com/martinpitt/umockdev/releases/download/${version}/umockdev-${version}.tar.xz"
-checksum=6c6ebf6e6209b6a49746e0d91a448d027b54271bab82ed70a132ecf294ca13cf
+checksum=666e050f76eb61921e6d79e309c5833cef639de3ec1f9c35c74ebce1681f7c34
 
 umockdev-devel_package() {
 	depends="umockdev>=${version}_${revision}"

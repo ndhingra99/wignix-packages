@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=nchat
+GenericName=Chat Client
+Comment=Telegram and WhatsApp in the terminal
+Exec=nchat
+Icon=utilities-terminal
+Terminal=true
+Categories=Network;Chat;InstantMessaging;

@@ -1,0 +1,8 @@
+case "${ACTION}" in
+purge)
+	rm -f etc/pipewire/pipewire.conf.d/10-wireplumber.conf \
+		etc/pipewire/pipewire.conf.d/20-pipewire-pulse.conf \
+		etc/alsa/conf.d/50-pipewire.conf etc/alsa/conf.d/99-pipewire-default.conf
+	rmdir etc/pipewire/pipewire.conf.d etc/pipewire etc/alsa/conf.d etc/alsa 2>/dev/null
+	;;
+esac

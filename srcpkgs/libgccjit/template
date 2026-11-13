@@ -4,7 +4,7 @@
 
 pkgname=libgccjit
 version=14.2.1+20250405
-revision=1
+revision=2
 hostmakedepends="tar texinfo perl flex"
 makedepends="zlib-devel libzstd-devel isl-devel libmpc-devel gmp-devel mpfr-devel"
 depends="gcc"
@@ -40,7 +40,7 @@ do_configure() {
 	case "$XBPS_TARGET_MACHINE" in
 		i686) _target_triplet="i686-pc-linux-gnu";;
 		i686-musl) _target_triplet="i686-linux-musl";;
-		x86_64) _target_triplet="x86_64-unknown-linux-gnu";;
+		x86_64|x86_64_*) _target_triplet="x86_64-unknown-linux-gnu";;
 		x86_64-musl) _target_triplet="x86_64-linux-musl";;
 		armv5tel) _target_triplet="arm-linux-gnueabi";;
 		armv5tel-musl) _target_triplet="arm-linux-musleabi";;

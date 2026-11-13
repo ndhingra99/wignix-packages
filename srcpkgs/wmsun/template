@@ -1,0 +1,17 @@
+# Template file for 'wmsun'
+pkgname=wmsun
+version=1.06
+revision=1
+build_style=gnu-makefile
+make_install_args="PREFIX=/usr"
+makedepends="libdockapp-devel libXpm-devel libXext-devel libX11-devel"
+short_desc="Window Maker dockapp showing sunrise and sunset times"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmsun"
+distfiles="https://www.dockapps.net/download/wmsun-${version}.tar.gz"
+checksum=32fccc7d2f7fa1c2a2fda6a9d24e6747f79789396e975d7ca20cb97742ce5a21
+
+post_install() {
+	vdoc README
+}

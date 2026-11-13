@@ -1,7 +1,7 @@
 # Template file for 'terminus-font'
 pkgname=terminus-font
 version=4.49.1
-revision=1
+revision=2
 build_style=gnu-configure
 configure_args="--x11dir=/usr/share/fonts/X11/misc
  --psfdir=/usr/share/kbd/consolefonts"

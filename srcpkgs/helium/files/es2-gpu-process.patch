@@ -1,0 +1,17 @@
+Chromium's GPU-process info collection asks for an OpenGL ES 3 context and
+forbids the ES 2 fallback, so on OpenGL 2.1 / ES 2.0 hardware (R300-R500,
+GMA 950/X3100, NV4x: every Core 2 era GPU) the GPU process never starts and
+the browser stays on software rendering. Allow the fallback; the command
+decoder only uses ES 3 features when the context has them.
+
+--- a/gpu/config/gpu_info_collector.cc
++++ b/gpu/config/gpu_info_collector.cc
+@@ -91,7 +91,7 @@ scoped_refptr<gl::GLSurface> InitializeGLSurface() {
+ scoped_refptr<gl::GLContext> InitializeGLContext(gl::GLSurface* surface) {
+   TRACE_EVENT("gpu,startup", "gpu_info_collector::InitializeGLContext");
+   gl::GLContextAttribs attribs;
+-  attribs.allow_es_version_fallback = false;
++  attribs.allow_es_version_fallback = true;
+   scoped_refptr<gl::GLContext> context(
+       gl::init::CreateGLContext(nullptr, surface, attribs));
+   if (!context.get()) {

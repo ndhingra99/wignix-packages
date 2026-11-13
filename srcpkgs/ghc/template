@@ -84,7 +84,14 @@ pre_configure() {
 		cd hadrian/bootstrap
 	fi
 
-	./bootstrap.py -d plan-bootstrap-${_ghc_ver}.json
+	# The bootstrap fetches from Hackage and now and then gets an empty file
+	# back (hash of the empty string in the error); start over up to three times.
+	local _try
+	for _try in 1 2 3; do
+		./bootstrap.py -d plan-bootstrap-${_ghc_ver}.json && return
+		rm -rf _build
+	done
+	msg_error "$pkgver: hadrian bootstrap failed three times\n"
 }
 
 do_configure() {
@@ -118,6 +125,10 @@ do_install() {
 		msg_normal "Installed in ${XBPS_SRCDISTDIR}/distfiles\n"
 		exit 1
 	else
+		# The bindist configure is regenerated with autoconf 2.73, whose AC_PROG_CC
+		# turns CC into "cc -std=gnu23"; FP_FIND_CXX_STD_LIB then runs "$CC" as one
+		# word and the libstdc++ link probe fails. Keep CC a bare command.
+		export ac_cv_prog_cc_c23=no
 		DESTDIR=${DESTDIR} ${_hadrian_cmd} ${_hadrian_args} install
 	fi
 }

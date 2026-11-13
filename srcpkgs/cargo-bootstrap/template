@@ -26,7 +26,7 @@ case "$XBPS_TARGET_MACHINE" in
 		distfiles="${_bootstrap_url}/cargo-${version}-i686-unknown-linux-gnu.tar.xz"
 		checksum="a6cdcfd06454695375a3aa89c37b0431b5146d55b1111fc323ac92a15d1d087a"
 		;;
-	x86_64)
+	x86_64|x86_64_*)
 		distfiles="${_bootstrap_url}/cargo-${version}-x86_64-unknown-linux-gnu.tar.xz"
 		checksum="d7674918d28093097614cd9728b6ca60db9ea3038f640f0bd1e9a4188c7568ce"
 		;;

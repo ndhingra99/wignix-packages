@@ -1,0 +1,21 @@
+# Template file for 'nvm'
+# Node versions are managed per user by nvm; the system carries only nvm.
+pkgname=nvm
+version=0.41.0
+revision=1
+depends="curl bash iproute2"
+short_desc="Node Version Manager with the WigNix per-user node setup"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://github.com/nvm-sh/nvm"
+distfiles="https://github.com/nvm-sh/nvm/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz"
+checksum=532560c9ecc6ef484279fcc1c600e9346537bc7913b891ffd0ec0caca5072694
+
+do_install() {
+	vinstall nvm.sh 644 usr/share/nvm
+	vinstall nvm-exec 755 usr/share/nvm
+	vinstall bash_completion 644 usr/share/nvm
+	vinstall ${FILESDIR}/nvm.sh 644 etc/profile.d nvm.sh
+	vbin ${FILESDIR}/wignix-node-setup
+	vlicense LICENSE.md
+}

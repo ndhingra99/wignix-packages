@@ -429,7 +429,7 @@ do_configure() {
 	opts+=" --with-system-headers"
 	bopts+=" --with-system-headers"
 	case "$XBPS_TARGET_MACHINE" in
-	x86_64)	# opts+=" --enable-ext-mariadb-connector"
+	x86_64|x86_64_*)	# opts+=" --enable-ext-mariadb-connector"
 		# opts+=" --enable-ext-ct2n"
 		opts+=" --enable-ext-nlpsolver"
 		# opts+=" --enable-ext-languagetool"

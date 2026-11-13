@@ -1,0 +1,158 @@
+# Template file for 'helium'
+pkgname=helium
+version=0.21.1.1
+revision=4
+_chromium=157.0.8103.38
+_helium_rev=42da6c50c04f3b411879d5bdb1304f4d78ea9c81
+_search_data=202609082320
+_onboarding=202610161403
+_ublock=1.75.4
+archs="x86_64_core2 x86_64_sandy"
+create_wrksrc=yes
+hostmakedepends="python3 python3-Pillow tar xz zstd unzip gperf bison pkg-config"
+depends="desktop-file-utils hicolor-icon-theme xdg-utils libva"
+short_desc="Helium web browser, built for this CPU baseline"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-3.0-only AND BSD-3-Clause"
+homepage="https://helium.computer/"
+changelog="https://github.com/imputnet/helium-linux/releases"
+distfiles="https://github.com/imputnet/helium-linux/archive/refs/tags/${version}.tar.gz>helium-linux-${version}.tar.gz
+ https://github.com/imputnet/helium/archive/${_helium_rev}.tar.gz>helium-${_helium_rev}.tar.gz
+ https://tarballs.imput.net/chromium-${_chromium}/chromium-${_chromium}-base.tar.zst
+ https://tarballs.imput.net/chromium-${_chromium}/chromium-${_chromium}-linux-x64.tar.zst
+ https://github.com/imputnet/helium-nonfree-assets/releases/download/${_search_data}/nonfree-search-engines-data-${_search_data}.tar.gz
+ https://github.com/imputnet/helium-onboarding/releases/download/${_onboarding}/helium-onboarding-${_onboarding}.tar.gz>onboarding-page-${_onboarding}.tar.gz
+ https://github.com/imputnet/uBlock/releases/download/${_ublock}/uBlock0_${_ublock}.chromium.zip>ublock-origin-${_ublock}.zip"
+checksum="5567ac0116c949440d651f37502fcd9564ba656687272768d4ae26d191479027
+ 41e2411d870ce0962cccd0ae6aa33b9a228161afa6a7677f1c77491072a90943
+ a1f8fba6dd1657dc7e7e639b80f9d8419c5523df1f37f7d8d44a3fdeb6f859f3
+ da5817db6880ee37aa8148517711e461923ad0b749abc71df270c02bf0afcdb2
+ 2a8d63af41454446d64bb5f19786d908419265f152adaff087132d8e0cda51a7
+ b35de6deb79e0864f53a0a70ea8819cecd46843a3b0518a20dd6a6b7d26900ac
+ 5b5459231996a67de3d76b24260866227204902656cba193195da5bd95622aee"
+skip_extraction="helium-linux-${version}.tar.gz helium-${_helium_rev}.tar.gz
+ chromium-${_chromium}-base.tar.zst chromium-${_chromium}-linux-x64.tar.zst
+ nonfree-search-engines-data-${_search_data}.tar.gz
+ onboarding-page-${_onboarding}.tar.gz ublock-origin-${_ublock}.zip"
+lib32disabled=yes
+nocross=yes
+
+case "$XBPS_TARGET_MACHINE" in
+	x86_64_core2) _march=core2;;
+	x86_64_sandy) _march=sandybridge;;
+esac
+
+# Helium's scripts build under ./build and read their sources from ./helium-chromium.
+_upstream() {
+	cd "$wrksrc"
+	. scripts/shared.sh
+	setup_environment
+	_has_pgo=true
+}
+
+post_extract() {
+	vsrcextract "helium-linux-${version}.tar.gz"
+	vsrcextract -C helium-chromium "helium-${_helium_rev}.tar.gz"
+	mkdir -p build
+	ln -s "${XBPS_SRCDISTDIR}/${pkgname}-${version}" build/download_cache
+
+	_upstream
+	"${_main_repo}/utils/downloads.py" unpack -i "${_main_repo}/downloads.ini" \
+		"${_root_dir}/downloads.ini" -c "${_dl_cache}" "${_src_dir}"
+	"${_main_repo}/utils/downloads.py" unpack -i "${_main_repo}/deps.ini" \
+		-c "${_dl_cache}" "${_src_dir}"
+	touch "${_src_dir}/.downloaded.stamp"
+}
+
+do_configure() {
+	_upstream
+	apply_patches
+	# GPU process on OpenGL ES 2.0 hardware (see files/es2-gpu-process.patch).
+	patch -d "${_src_dir}" -Np1 < "${FILESDIR}/es2-gpu-process.patch"
+	# Instanced draws on drivers with GL_EXT_instanced_arrays only (see files/angle-instanced-arrays.patch).
+	patch -d "${_src_dir}" -Np1 < "${FILESDIR}/angle-instanced-arrays.patch"
+	apply_domsub
+	helium_substitution
+	helium_apply_translations
+	helium_version
+	helium_resources
+	write_gn_args
+
+	cat >>"${_out_dir}/args.gn" <<-!
+	custom_toolchain="//build/toolchain/linux/unbundle:default"
+	symbol_level=0
+	use_qt5=false
+	use_qt6=false
+	!
+
+	# The unbundle toolchain takes its compiler and flags from these at gn gen time.
+	# The baseline -march goes first, through a wrapper, because CFLAGS land last on
+	# the command line and would override the -march=x86-64-v3/v4 Chromium gives the
+	# skcms files it dispatches to at runtime.
+	local _llvm="${_src_dir}/third_party/llvm-build/Release+Asserts/bin"
+	local _wrap="${wrksrc}/cc-wrap" _t
+	mkdir -p "${_wrap}"
+	for _t in clang clang++; do
+		cat >"${_wrap}/${_t}" <<-!
+		#!/bin/sh
+		exec "${_llvm}/${_t}" -march=${_march} -mtune=${_march} "\$@"
+		!
+		chmod 755 "${_wrap}/${_t}"
+	done
+	export CC="${_wrap}/clang"
+	export CXX="${_wrap}/clang++"
+	export AR="${_llvm}/llvm-ar"
+	export NM="${_llvm}/llvm-nm"
+	export CFLAGS=
+	export CXXFLAGS=
+	export CPPFLAGS=
+	export LDFLAGS=
+
+	# Chromium has no argument for the Rust target CPU.
+	local _rust="${_src_dir}/third_party/rust-toolchain/bin"
+	mv "${_rust}/rustc" "${_rust}/rustc.real"
+	cat >"${_rust}/rustc" <<-!
+	#!/bin/sh
+	exec "${_rust}/rustc.real" -Ctarget-cpu=${_march} "\$@"
+	!
+	chmod 755 "${_rust}/rustc"
+
+	gn_gen
+}
+
+do_build() {
+	_upstream
+	build -j "${XBPS_MAKEJOBS}"
+}
+
+do_install() {
+	local _f _o=build/src/out/Default
+
+	for _f in helium helium_crashpad_handler chromedriver libEGL.so libGLESv2.so \
+		libvk_swiftshader.so libvulkan.so.1; do
+		vinstall "${_o}/${_f}" 755 usr/lib/helium
+	done
+	for _f in chrome_100_percent.pak chrome_200_percent.pak icudtl.dat resources.pak \
+		v8_context_snapshot.bin vk_swiftshader_icd.json; do
+		vinstall "${_o}/${_f}" 644 usr/lib/helium
+	done
+	vmkdir usr/lib/helium/locales
+	vcopy "${_o}/locales/*.pak" usr/lib/helium/locales
+	ln -sf helium "${DESTDIR}/usr/lib/helium/chrome"
+
+	vbin "${FILESDIR}/helium.sh" helium
+	ln -sf /usr/lib/helium/chromedriver "${DESTDIR}/usr/bin/helium-chromedriver"
+	vmkdir etc/helium/flags.d
+	case "$XBPS_TARGET_MACHINE" in
+	x86_64_core2)
+		# Every GPU of the era is OpenGL ES 2.0 class; the GPU process only
+		# starts on them through ANGLE's GLES backend.
+		vinstall ${FILESDIR}/10-angle-gles.conf 644 etc/helium/flags.d ;;
+	esac
+
+	vinstall package/helium.desktop 644 usr/share/applications
+	vinstall "${_o}/product_logo_256.png" 644 usr/share/icons/hicolor/256x256/apps helium.png
+
+	vlicense LICENSE
+	vlicense LICENSE.ungoogled_chromium
+}

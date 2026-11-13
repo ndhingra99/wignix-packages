@@ -1,0 +1,648 @@
+diff --git a/WPrefs.app/Makefile.am b/WPrefs.app/Makefile.am
+index 4408ff96..f2305db9 100644
+--- a/WPrefs.app/Makefile.am
++++ b/WPrefs.app/Makefile.am
+@@ -36,7 +36,6 @@ WPrefs_SOURCES = \
+ 	Focus.c \
+ 	FontSimple.c \
+ 	HotCornerShortcuts.c \
+-	Icons.c \
+ 	KeyboardShortcuts.c \
+ 	Menu.c \
+ 	MenuPreferences.c \
+diff --git a/WPrefs.app/WPrefs.c b/WPrefs.app/WPrefs.c
+index cbffa5af..c58a0c69 100644
+--- a/WPrefs.app/WPrefs.c
++++ b/WPrefs.app/WPrefs.c
+@@ -561,7 +561,6 @@ void Initialize(WMScreen * scr)
+ 	InitWindowHandling(WPrefs.banner);
+ 
+ 	InitMenuPreferences(WPrefs.banner);
+-	InitIcons(WPrefs.banner);
+ 	InitPreferences(WPrefs.banner);
+ 
+ 	InitPaths(WPrefs.banner);
+diff --git a/WPrefs.app/WPrefs.h b/WPrefs.app/WPrefs.h
+index 2b0042c4..31175898 100644
+--- a/WPrefs.app/WPrefs.h
++++ b/WPrefs.app/WPrefs.h
+@@ -156,7 +156,6 @@ Panel *InitExpert(WMWidget *parent);
+ Panel *InitFocus(WMWidget *parent);
+ Panel *InitFontSimple(WMWidget *parent);
+ Panel *InitHotCornerShortcuts(WMWidget *parent);
+-Panel *InitIcons(WMWidget *parent);
+ Panel *InitKeyboardShortcuts(WMWidget *parent);
+ Panel *InitMenu(WMWidget *parent);
+ Panel *InitMenuPreferences(WMWidget *parent);
+diff --git a/src/actions.c b/src/actions.c
+index d013d0a2..c2d5f76d 100644
+--- a/src/actions.c
++++ b/src/actions.c
+@@ -1420,8 +1420,8 @@ void wIconifyWindow(WWindow *wwin)
+ 	}
+ 
+ 	if (!wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon) {
+-		if (!wwin->flags.icon_moved)
+-			PlaceIcon(wwin->screen_ptr, &wwin->icon_x, &wwin->icon_y, wGetHeadForWindow(wwin));
++		/* WigNix: straight into its slot in the bottom row */
++		wArrangeIconsSlot(wwin->screen_ptr, wwin, &wwin->icon_x, &wwin->icon_y);
+ 
+ 		wwin->icon = icon_create_for_wwindow(wwin);
+ 		wwin->icon->mapped = 1;
+@@ -2042,10 +2042,10 @@ void wRefreshDesktop(WScreen *scr)
+ 	XFlush(dpy);
+ }
+ 
+-void wArrangeIcons(WScreen *scr, Bool arrangeAll)
++/* WigNix: lays out the bottom row. With `pending` set, nothing moves: the
++ * slot that window would get once miniaturized is returned instead. */
++static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px, int *py)
+ {
+-	WWindow *wwin;
+-	WAppIcon *aicon;
+ 
+ 	int head;
+ 	const int heads = wXineramaHeads(scr);
+@@ -2125,71 +2125,114 @@ void wArrangeIcons(WScreen *scr, Bool arrangeAll)
+ 	? vars[head].yo + vars[head].ys*(vars[head].pi*isize) \
+ 	: vars[head].yo + vars[head].ys*(vars[head].si*isize))
+ 
+-	/* arrange application icons */
+-	aicon = scr->app_icon_list;
+-	/* reverse them to avoid unnecessarily sliding of icons */
+-	while (aicon && aicon->next)
+-		aicon = aicon->next;
+-
+-	while (aicon) {
+-		if (!aicon->docked) {
+-			/* CHECK: can icon be NULL here ? */
+-			/* The intention here is to place the AppIcon on the head that
+-			 * contains most of the applications _main_ window. */
+-			head = wGetHeadForWindow(aicon->icon->owner);
+-
+-			if (aicon->x_pos != X || aicon->y_pos != Y) {
++	/* WigNix: dockapps and miniaturized windows share one row centred along
++	 * the bottom of each head, with no gaps. Dockapps keep the window size
++	 * they were born with; the miniwindows shrink when the row would overrun
++	 * the head. */
++	{
++		int fixed[heads], count[heads], size[heads], xpos[heads];
++		WAppIcon *ai, *oldest;
++		WWindow *mw, *first;
++		int w, nx, ny, avail;
++
++		for (head = 0; head < heads; ++head) {
++			fixed[head] = 0;
++			count[head] = 0;
++		}
++		/* the list grows at its head, so walk it backwards: oldest icon leftmost */
++		oldest = scr->app_icon_list;
++		while (oldest && oldest->next)
++			oldest = oldest->next;
++		for (ai = oldest; ai; ai = ai->prev) {
++			if (ai->docked)
++				continue;
++			head = ai->icon->owner ? wGetHeadForWindow(ai->icon->owner) : 0;
++			if (ai->icon->icon_win != None)
++				fixed[head] += isize;
++			else
++				count[head]++;
++		}
++		/* miniwindows, oldest first (the window list is newest first) */
++		first = scr->focused_window;
++		while (first && first->prev)
++			first = first->prev;
++#define WIGNIX_MINI_SHOWN(w) ((w)->icon && (w)->flags.miniaturized && !(w)->flags.hidden && \
++	((w)->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(w) || wPreferences.sticky_icons))
++		for (mw = first; mw; mw = mw->next)
++			if (WIGNIX_MINI_SHOWN(mw) || mw == pending)
++				count[wGetHeadForWindow(mw)]++;
++		for (head = 0; head < heads; ++head) {
++			avail = vars[head].sx2 - vars[head].sx1 - fixed[head];
++			size[head] = isize;
++			if (count[head] > 0 && count[head] * isize > avail)
++				size[head] = avail / count[head];
++			if (size[head] < 16)
++				size[head] = 16;
++			xpos[head] = vars[head].sx1
++				+ (vars[head].sx2 - vars[head].sx1 - fixed[head] - count[head] * size[head]) / 2;
++		}
++		for (ai = oldest; ai; ai = ai->prev) {
++			if (ai->docked)
++				continue;
++			head = ai->icon->owner ? wGetHeadForWindow(ai->icon->owner) : 0;
++			w = (ai->icon->icon_win != None) ? isize : size[head];
++			nx = xpos[head];
++			ny = vars[head].sy2 - w;
++			xpos[head] += w;
++			if (pending)
++				continue;
++			wAppIconResize(ai, w);
++			if (ai->x_pos != nx || ai->y_pos != ny) {
+ #ifdef USE_ANIMATIONS
+ 				if (!wPreferences.no_animations)
+-					slide_window(aicon->icon->core->window, aicon->x_pos, aicon->y_pos, X, Y);
++					slide_window(ai->icon->core->window, ai->x_pos, ai->y_pos, nx, ny);
+ #endif /* USE_ANIMATIONS */
+ 			}
+-			wAppIconMove(aicon, X, Y);
+-			vars[head].pi++;
+-			if (vars[head].pi >= vars[head].pf) {
+-				vars[head].pi = 0;
+-				vars[head].si++;
+-			}
++			wAppIconMove(ai, nx, ny);
+ 		}
+-		aicon = aicon->prev;
+-	}
+-
+-	/* arrange miniwindows */
+-	wwin = scr->focused_window;
+-	/* reverse them to avoid unnecessarily shuffling */
+-	while (wwin && wwin->prev)
+-		wwin = wwin->prev;
+-
+-	while (wwin) {
+-		if (wwin->icon && wwin->flags.miniaturized && !wwin->flags.hidden &&
+-		    (wwin->frame->workspace == scr->current_workspace ||
+-		     IS_OMNIPRESENT(wwin) || wPreferences.sticky_icons)) {
+-
+-			head = wGetHeadForWindow(wwin);
+-
+-			if (arrangeAll || !wwin->flags.icon_moved) {
+-				if (wwin->icon_x != X || wwin->icon_y != Y)
+-					move_window(wwin->icon->core->window, wwin->icon_x, wwin->icon_y, X, Y);
+-
+-				wwin->icon_x = X;
+-				wwin->icon_y = Y;
+-
+-				vars[head].pi++;
+-				if (vars[head].pi >= vars[head].pf) {
+-					vars[head].pi = 0;
+-					vars[head].si++;
++		for (mw = first; mw; mw = mw->next) {
++			if (!(WIGNIX_MINI_SHOWN(mw) || mw == pending)) {
++				if (arrangeAll && !pending)
++					mw->flags.icon_moved = 0;
++				continue;
++			}
++			head = wGetHeadForWindow(mw);
++			nx = xpos[head];
++			ny = vars[head].sy2 - size[head];
++			if (pending) {
++				if (mw == pending) {
++					*px = nx;
++					*py = ny;
+ 				}
++				xpos[head] += size[head];
++				continue;
+ 			}
++			wIconResize(mw->icon, size[head]);
++			if (mw->icon_x != nx || mw->icon_y != ny)
++				move_window(mw->icon->core->window, mw->icon_x, mw->icon_y, nx, ny);
++			mw->icon_x = nx;
++			mw->icon_y = ny;
++			mw->flags.icon_moved = 0;
++			xpos[head] += size[head];
+ 		}
+-		if (arrangeAll)
+-			wwin->flags.icon_moved = 0;
+-		/* we reversed the order, so we use next */
+-		wwin = wwin->next;
++#undef WIGNIX_MINI_SHOWN
+ 	}
+ 
+ 	wfree(vars);
+ }
+ 
++void wArrangeIcons(WScreen *scr, Bool arrangeAll)
++{
++	row_layout(scr, arrangeAll, NULL, NULL, NULL);
++}
++
++/* WigNix: where a window about to be miniaturized lands in the row, so the
++ * miniaturize animation goes straight there. */
++void wArrangeIconsSlot(WScreen *scr, WWindow *wwin, int *x, int *y)
++{
++	row_layout(scr, False, wwin, x, y);
++}
++
+ void wSelectWindow(WWindow *wwin, Bool flag)
+ {
+ 	WScreen *scr = wwin->screen_ptr;
+diff --git a/src/actions.h b/src/actions.h
+index 16e5e3f6..b88c1af3 100644
+--- a/src/actions.h
++++ b/src/actions.h
+@@ -73,6 +73,7 @@ void wUnhideApplication(WApplication *wapp, Bool miniwindows,
+ void wRefreshDesktop(WScreen *scr);
+ 
+ void wArrangeIcons(WScreen *scr, Bool arrangeAll);
++void wArrangeIconsSlot(WScreen *scr, WWindow *wwin, int *x, int *y);
+ 
+ void wMakeWindowVisible(WWindow *wwin);
+ 
+diff --git a/src/appicon.c b/src/appicon.c
+index 6d6ddf22..9f0c3fb3 100644
+--- a/src/appicon.c
++++ b/src/appicon.c
+@@ -146,6 +146,16 @@ WAppIcon *wAppIconCreateForDock(WScreen *scr, const char *command, const char *w
+ 
+ void create_appicon_for_application(WApplication *wapp, WWindow *wwin)
+ {
++	/* WigNix: only dockapps (an icon window in the withdrawn state) get an
++	 * icon in the row; ordinary applications show there only while a window
++	 * of theirs is miniaturized. */
++	if (wapp->main_window_desc) {
++		XWMHints *h = wapp->main_window_desc->wm_hints;
++
++		if (!(h && (h->flags & IconWindowHint) && (h->flags & StateHint)
++		      && h->initial_state == WithdrawnState))
++			wapp->main_window_desc->client_flags.no_appicon = 1;
++	}
+ 	/* Try to create an icon from the dock or clip */
+ 	create_appicon_from_dock(wwin, wapp, wapp->main_window);
+ 
+@@ -213,6 +223,10 @@ void paint_app_icon(WApplication *wapp)
+ 	scr = wapp->main_window_desc->screen_ptr;
+ 	wapp->app_icon->main_window = wapp->main_window;
+ 
++	/* WigNix: only dockapps are ever shown as application icons. */
++	if (icon->icon_win == None)
++		return;
++
+ 	/* If the icon is docked, don't continue */
+ 	if (wapp->app_icon->docked)
+ 		return;
+@@ -376,6 +390,12 @@ void wAppIconMove(WAppIcon * aicon, int x, int y)
+ 	aicon->y_pos = y;
+ }
+ 
++/* WigNix: icons in the bottom row shrink when the row fills the screen. */
++void wAppIconResize(WAppIcon *aicon, int size)
++{
++	wIconResize(aicon->icon, size);
++}
++
+ #ifdef WS_INDICATOR
+ static void updateDockNumbers(WScreen *scr)
+ {
+@@ -433,7 +453,7 @@ void wAppIconPaint(WAppIcon *aicon)
+ 	XSetClipMask(dpy, scr->copy_gc, None);
+ 	if (aicon->launching)
+ 		XFillRectangle(dpy, aicon->icon->core->window, scr->stipple_gc,
+-			       0, 0, wPreferences.icon_size, wPreferences.icon_size);
++			       0, 0, aicon->icon->core->width, aicon->icon->core->height);
+ }
+ 
+ /* Save the application icon, if it's a dockapp then use it with dock = True */
+@@ -736,7 +756,7 @@ void appIconMouseDown(WObjDescriptor * desc, XEvent * event)
+ 	}
+ 
+ 	hasMoved = wHandleAppIconMove(aicon, event);
+-	if (wPreferences.single_click && !hasMoved && aicon->dock != NULL)
++	if (wPreferences.single_click && !hasMoved)
+ 	{
+ 		iconDblClick(desc, event);
+ 	}
+@@ -783,6 +803,10 @@ Bool wHandleAppIconMove(WAppIcon *aicon, XEvent *event)
+ 			wLowerFrame(icon->core);
+ 	}
+ 
++	/* WigNix: icons outside a dock stay where the bottom row put them. */
++	if (originalDock == NULL)
++		return False;
++
+ 	if (XGrabPointer(dpy, icon->core->window, True, ButtonMotionMask
+ 			 | ButtonReleaseMask | ButtonPressMask, GrabModeAsync,
+ 			 GrabModeAsync, None, None, CurrentTime) != GrabSuccess) {
+diff --git a/src/appicon.h b/src/appicon.h
+index 44913b81..99431d6c 100644
+--- a/src/appicon.h
++++ b/src/appicon.h
+@@ -76,6 +76,7 @@ Bool wHandleAppIconMove(WAppIcon *aicon, XEvent *event);
+ void wAppIconDestroy(WAppIcon *aicon);
+ void wAppIconPaint(WAppIcon *aicon);
+ void wAppIconMove(WAppIcon *aicon, int x, int y);
++void wAppIconResize(WAppIcon *aicon, int size);
+ void create_appicon_for_application(WApplication *wapp, WWindow *wwin);
+ void removeAppIconFor(WApplication * wapp);
+ void save_appicon(WAppIcon *aicon);
+diff --git a/src/defaults.c b/src/defaults.c
+index c10f27ff..d3b6a561 100644
+--- a/src/defaults.c
++++ b/src/defaults.c
+@@ -363,9 +363,9 @@ WDefaultEntry optionList[] = {
+ 
+ 	/* dynamic options */
+ 
+-	{"IconPosition", "blh", seIconPositions,
++	{"IconPosition", "tlh", seIconPositions,
+ 	    &wPreferences.icon_yard, getEnum, setIconPosition, NULL, NULL},
+-	{"IconificationStyle", "Zoom", seIconificationStyles,
++	{"IconificationStyle", "Flip", seIconificationStyles,
+ 	    &wPreferences.iconification_style, getEnum, NULL, NULL, NULL},
+ 	{"EnforceIconMargin", "NO", NULL,
+ 	    &wPreferences.enforce_icon_margin, getBool, NULL, NULL, NULL},
+@@ -481,7 +481,7 @@ WDefaultEntry optionList[] = {
+ 	    &wPreferences.pointer_with_half_max_windows, getBool, NULL, NULL, NULL},
+ 	{"HighlightActiveApp", "YES", NULL,
+ 	    &wPreferences.highlight_active_app, getBool, NULL, NULL, NULL},
+-	{"AutoArrangeIcons", "NO", NULL,
++	{"AutoArrangeIcons", "YES", NULL,
+ 	    &wPreferences.auto_arrange_icons, getBool, NULL, NULL, NULL},
+ 	{"NoWindowOverDock", "NO", NULL,
+ 	    &wPreferences.no_window_over_dock, getBool, updateUsableArea, NULL, NULL},
+@@ -513,7 +513,7 @@ WDefaultEntry optionList[] = {
+ 	    &wPreferences.attract, getBool, NULL, NULL, NULL},
+ 	{"DisableBlinking", "NO", NULL,
+ 	    &wPreferences.dont_blink, getBool, NULL, NULL, NULL},
+-	{"SingleClickLaunch",	"NO",	NULL,
++	{"SingleClickLaunch",	"YES",	NULL,
+ 	    &wPreferences.single_click, getBool, NULL, NULL, NULL},
+ 	{"StrictWindozeCycle",	"YES",	NULL,
+ 	    &wPreferences.strict_windoze_cycle, getBool, NULL, NULL, NULL},
+@@ -1299,6 +1299,13 @@ void wReadDefaults(WScreen * scr, WMPropList * new_dict)
+ 				scr->clip_submenu->flags.realized = 0;
+ 		}
+ 	}
++
++	/* WigNix: the application icon row is fixed, so these are not settings. */
++	wPreferences.single_click = 1;
++	wPreferences.iconification_style = WIS_FLIP;
++	wPreferences.auto_arrange_icons = 1;
++	wPreferences.icon_yard = IY_TOP;
++	wPreferences.icon_size = 64;
+ }
+ 
+ void wDefaultUpdateIcons(WScreen *scr)
+diff --git a/src/icon.c b/src/icon.c
+index 943e2d84..b4b76bf5 100644
+--- a/src/icon.c
++++ b/src/icon.c
+@@ -199,6 +199,17 @@ static WIcon *icon_create_core(WScreen *scr, int coord_x, int coord_y)
+ 	return icon;
+ }
+ 
++/* WigNix: icons in the bottom row shrink when the row fills the screen. */
++void wIconResize(WIcon *icon, int size)
++{
++	if (icon->core->width == size && icon->core->height == size)
++		return;
++	icon->core->width = size;
++	icon->core->height = size;
++	XResizeWindow(dpy, icon->core->window, size, size);
++	update_icon_pixmap(icon);
++}
++
+ void wIconDestroy(WIcon *icon)
+ {
+ 	WCoreWindow *core = icon->core;
+@@ -250,6 +261,7 @@ static void icon_update_pixmap(WIcon *icon, RImage *image)
+ 	int x, y, sx, sy;
+ 	unsigned w, h;
+ 	int theight = 0;
++	int isize;
+ 	WScreen *scr = icon->core->screen_ptr;
+ 
+ 	switch (icon->tile_type) {
+@@ -272,21 +284,42 @@ static void icon_update_pixmap(WIcon *icon, RImage *image)
+ 		tile = RCloneImage(scr->icon_tile);
+ 	}
+ 
++	/* WigNix: icons in the bottom row may be smaller than IconSize. */
++	isize = icon->core->width;
++	if (tile->width != isize || tile->height != isize) {
++		RImage *scaled = RScaleImage(tile, isize, isize);
++
++		RReleaseImage(tile);
++		tile = scaled;
++	}
++
+ 	if (image) {
+-		w = (image->width > wPreferences.icon_size)
+-		    ? wPreferences.icon_size : image->width;
+-		x = (wPreferences.icon_size - w) / 2;
+-		sx = (image->width - w) / 2;
++		RImage *img = image;
+ 
+ 		if (icon->show_title)
+ 			theight = WMFontHeight(scr->icon_title_font);
++		if (image->width > isize || image->height > isize - theight) {
++			int nw = image->width, nh = image->height;
+ 
+-		h = (image->height + theight > wPreferences.icon_size
+-		     ? wPreferences.icon_size - theight : image->height);
+-		y = theight + (wPreferences.icon_size - theight - h) / 2;
+-		sy = (image->height - h) / 2;
+-
+-		RCombineArea(tile, image, sx, sy, w, h, x, y);
++			if (nw > isize) {
++				nh = nh * isize / nw;
++				nw = isize;
++			}
++			if (nh > isize - theight) {
++				nw = nw * (isize - theight) / nh;
++				nh = isize - theight;
++			}
++			img = RScaleImage(image, nw > 0 ? nw : 1, nh > 0 ? nh : 1);
++		}
++		w = img->width;
++		h = img->height;
++		x = (isize - w) / 2;
++		y = theight + (isize - theight - h) / 2;
++		sx = 0;
++		sy = 0;
++		RCombineArea(tile, img, sx, sy, w, h, x, y);
++		if (img != image)
++			RReleaseImage(img);
+ 	}
+ 
+ 	if (icon->shadowed) {
+@@ -862,12 +895,6 @@ static void miniwindowMouseDown(WObjDescriptor *desc, XEvent *event)
+ {
+ 	WIcon *icon = desc->parent;
+ 	WWindow *wwin = icon->owner;
+-	XEvent ev;
+-	int x = wwin->icon_x, y = wwin->icon_y;
+-	int dx = event->xbutton.x, dy = event->xbutton.y;
+-	int grabbed = 0;
+-	int clickButton = event->xbutton.button;
+-	Bool hasMoved = False;
+ 
+ 	if (WCHECK_STATE(WSTATE_MODAL))
+ 		return;
+@@ -899,60 +926,10 @@ static void miniwindowMouseDown(WObjDescriptor *desc, XEvent *event)
+ 		return;
+ 	}
+ 
+-	if (XGrabPointer(dpy, icon->core->window, False, ButtonMotionMask
+-			 | ButtonReleaseMask | ButtonPressMask, GrabModeAsync,
+-			 GrabModeAsync, None, None, CurrentTime) != GrabSuccess) {
+-	}
+-	while (1) {
+-		WMMaskEvent(dpy, PointerMotionMask | ButtonReleaseMask | ButtonPressMask
+-			    | ButtonMotionMask | ExposureMask, &ev);
+-		switch (ev.type) {
+-		case Expose:
+-			WMHandleEvent(&ev);
+-			break;
+-
+-		case MotionNotify:
+-			hasMoved = True;
+-			if (!grabbed) {
+-				if (abs(dx - ev.xmotion.x) >= MOVE_THRESHOLD
+-				    || abs(dy - ev.xmotion.y) >= MOVE_THRESHOLD) {
+-					XChangeActivePointerGrab(dpy, ButtonMotionMask
+-								 | ButtonReleaseMask | ButtonPressMask,
+-								 wPreferences.cursor[WCUR_MOVE], CurrentTime);
+-					grabbed = 1;
+-				} else {
+-					break;
+-				}
+-			}
+-			x = ev.xmotion.x_root - dx;
+-			y = ev.xmotion.y_root - dy;
+-			XMoveWindow(dpy, icon->core->window, x, y);
+-			break;
+-
+-		case ButtonPress:
+-			break;
+-
+-		case ButtonRelease:
+-			if (ev.xbutton.button != clickButton)
+-				break;
+-
+-			if (wwin->icon_x != x || wwin->icon_y != y)
+-				wwin->flags.icon_moved = 1;
+-
+-			XMoveWindow(dpy, icon->core->window, x, y);
+-
+-			wwin->icon_x = x;
+-			wwin->icon_y = y;
+-			XUngrabPointer(dpy, CurrentTime);
+-
+-			if (wPreferences.auto_arrange_icons)
+-				wArrangeIcons(wwin->screen_ptr, True);
+-			if (wPreferences.single_click && !hasMoved)
+-				miniwindowDblClick(desc, event);
+-			return;
+-
+-		}
+-	}
++	/* WigNix: miniwindows sit in the bottom row and do not move; a click
++	 * brings the window back. */
++	if (event->xbutton.button == Button1 && !(event->xbutton.state & (ShiftMask | MOD_MASK)))
++		wDeiconifyWindow(wwin);
+ }
+ 
+ void set_icon_image_from_database(WIcon *icon, const char *wm_instance, const char *wm_class, const char *command)
+diff --git a/src/icon.h b/src/icon.h
+index cccd7a86..e608162b 100644
+--- a/src/icon.h
++++ b/src/icon.h
+@@ -62,6 +62,7 @@ WIcon *icon_create_for_wwindow(WWindow *wwin);
+ 
+ void set_icon_image_from_database(WIcon *icon, const char *wm_instance, const char *wm_class, const char *command);
+ void wIconDestroy(WIcon *icon);
++void wIconResize(WIcon *icon, int size);
+ void wIconPaint(WIcon *icon);
+ void wIconUpdate(WIcon *icon);
+ void wIconSelect(WIcon *icon);
+diff --git a/src/screen.c b/src/screen.c
+index 6ed591c0..7957849a 100644
+--- a/src/screen.c
++++ b/src/screen.c
+@@ -939,6 +939,10 @@ void wScreenRestoreState(WScreen * scr)
+ 	}
+ 
+ 	wWorkspaceRestoreState(scr);
++	/* WigNix: workspaces 1 to 10 always exist (Super+1 to Super+0), whatever
++	 * the saved state says. */
++	while (scr->workspace_count < 10)
++		wWorkspaceNew(scr);
+ 	wScreenUpdateUsableArea(scr);
+ }
+ 
+diff --git a/src/window.c b/src/window.c
+index 1f16f458..13649ad2 100644
+--- a/src/window.c
++++ b/src/window.c
+@@ -2903,28 +2903,11 @@ static void titlebarDblClick(WCoreWindow *sender, void *data, XEvent *event)
+ 	event->xbutton.state &= w_global.shortcut.modifiers_mask;
+ 
+ 	if (event->xbutton.button == Button1 ) {
+-		if (event->xbutton.state == 0 ) {
+-			if (!WFLAGP(wwin, no_shadeable) & !wPreferences.double_click_fullscreen) {
+-				/* shade window */
+-				if (wwin->flags.shaded)
+-					wUnshadeWindow(wwin);
+-				else
+-					wShadeWindow(wwin);
+-			} 
+-		}
+-		
+-		if (wPreferences.double_click_fullscreen) {
+-			int dir = 0;
+-
+-			if (event->xbutton.state == 0) {
+-				/* maximize window full screen*/
+-				dir |= (MAX_VERTICAL|MAX_HORIZONTAL);
+-				int ndir = dir ^ wwin->flags.maximized;
+-				if (ndir != 0)
+-					wMaximizeWindow(wwin, ndir, wGetHeadForWindow(wwin));
+-				else
+-					wUnmaximizeWindow(wwin);
+-			}
++		/* WigNix: a plain double click on the titlebar miniaturizes the window
++		 * into the icon row; the titlebar button maximizes. */
++		if (event->xbutton.state == 0) {
++			if (!WFLAGP(wwin, no_miniaturizable))
++				wIconifyWindow(wwin);
+ 		} else {
+ 			int dir = 0;
+ 
+@@ -3177,18 +3160,21 @@ static void windowIconifyClick(WCoreWindow *sender, void *data, XEvent *event)
+ 	if (event->xbutton.button < Button1 || event->xbutton.button > Button3)
+ 		return;
+ 
+-	if (wwin->protocols.MINIATURIZE_WINDOW && event->xbutton.state == 0) {
+-		wClientSendProtocol(wwin, w_global.atom.gnustep.wm_miniaturize_window,
+-								  w_global.timestamp.last_event);
+-	} else {
++	/* WigNix: the left titlebar button maximizes (and restores); a double
++	 * click on the titlebar miniaturizes instead. Control-click or the right
++	 * button still hide the whole application. */
++	{
+ 		WApplication *wapp;
+ 		if ((event->xbutton.state & ControlMask) || (event->xbutton.button == Button3)) {
+-
+ 			wapp = wApplicationOf(wwin->main_window);
+ 			if (wapp && !WFLAGP(wwin, no_appicon))
+ 				wHideApplication(wapp);
+-		} else if (event->xbutton.state == 0) {
+-			wIconifyWindow(wwin);
++		} else if (event->xbutton.state == 0 && IS_RESIZABLE(wwin)) {
++			int ndir = (MAX_VERTICAL | MAX_HORIZONTAL) ^ wwin->flags.maximized;
++			if (ndir != 0)
++				wMaximizeWindow(wwin, ndir, wGetHeadForWindow(wwin));
++			else
++				wUnmaximizeWindow(wwin);
+ 		}
+ 	}
+ }
+diff --git a/src/wmspec.c b/src/wmspec.c
+index e61e6ae7..842f3fdf 100644
+--- a/src/wmspec.c
++++ b/src/wmspec.c
+@@ -1365,6 +1365,10 @@ static Bool handleWindowType(WWindow *wwin, Atom type, int *layer)
+ 		wwin->client_flags.skip_switchpanel = 1;
+ 		wwin->client_flags.dont_move_off = 1;
+ 		wwin->flags.net_skip_pager = 1;
++		/* WigNix: panels such as the menu bar never take focus from the
++		 * application they describe and get no icon in the icon row. */
++		wwin->client_flags.no_focusable = 1;
++		wwin->client_flags.no_appicon = 1;
+ 	} else if (type == net_wm_window_type_toolbar ||
+ 	           type == net_wm_window_type_menu) {
+ 		wwin->client_flags.no_resizable = 1;

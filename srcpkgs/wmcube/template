@@ -1,0 +1,23 @@
+# Template file for 'wmcube'
+pkgname=wmcube
+version=1.0.2
+revision=3
+build_wrksrc=wmcube
+build_style=gnu-makefile
+make_build_args="LIBDIR= INCDIR="
+CFLAGS="-fcommon -fgnu89-inline"
+makedepends="libXpm-devel libXext-devel libX11-devel"
+short_desc="Window Maker dockapp showing CPU load as a spinning 3D object"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmcube"
+distfiles="https://www.dockapps.net/download/wmcube-${version}.tar.gz"
+checksum=5e9f15a1902b152368cd159e2f399958d6d02cf3ffc9e7bc988d0aaf11a63989
+
+do_install() {
+	vbin wmcube
+	vman wmcube.1
+	vmkdir usr/share/wmcube
+	vcopy "../3D-objects/*" usr/share/wmcube
+	vdoc ../README
+}

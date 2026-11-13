@@ -1,3 +1,8 @@
 #!/bin/sh
 exec 2>&1
+# A login before elogind is up makes D-Bus start its own elogind for the
+# session; the supervised one then finds it running and loops, and its
+# wrapper mounts a fresh tmpfs over /run/user that hides the session's
+# runtime directory. So: no login screen until the supervised elogind runs.
+sv check elogind >/dev/null || exit 1
 exec slim -nodaemon

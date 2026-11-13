@@ -4,7 +4,7 @@ version=1.12.13
 revision=8
 build_style=gnu-configure
 configure_args="--with-editor=/usr/bin/vi --with-external-zlib
- ac_cv_func_working_mktime=yes"  # broken test upstream
+ ac_cv_func_working_mktime=yes ac_cv_prog_cc_c23=no"  # mktime test is broken upstream
 hostmakedepends="nvi openssh automake libtool gettext-devel-tools"
 makedepends="mit-krb5-devel openssh"
 depends="openssh>=6.1p1"

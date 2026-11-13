@@ -96,6 +96,9 @@ do_configure() {
 
 	CFLAGS+=" -D_LARGE_FILE_SOURCE=1 -D_FILE_OFFSET_BITS=64"
 	CXXFLAGS+=" -D_LARGE_FILE_SOURCE=1 -D_FILE_OFFSET_BITS=64"
+	# gnu17: libnet/DefaultProxySelector.c calls dlsym'd GLib functions through
+	# `()` pointers, zero-argument prototypes in C23 (autoconf 2.73 picks gnu23).
+	CFLAGS+=" -std=gnu17"
 
 	# force ELFv2 for ppc64 just in case
 	case "$XBPS_TARGET_MACHINE" in

@@ -1,0 +1,17 @@
+# Template file for 'wignix-display'
+pkgname=wignix-display
+version=1
+revision=1
+depends="xrandr libxcvt util-linux"
+short_desc="Configures displays as they are plugged in, and a headless output"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-sandy"
+
+do_install() {
+	vinstall ${FILESDIR}/hotplug 755 usr/lib/wignix-display
+	vinstall ${FILESDIR}/apply 755 usr/lib/wignix-display
+	vinstall ${FILESDIR}/headless 755 usr/lib/wignix-display
+	vinstall ${FILESDIR}/90-wignix-display.rules 644 usr/lib/udev/rules.d
+	vinstall ${FILESDIR}/wignix-display.conf 644 etc
+}

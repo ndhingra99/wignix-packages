@@ -1,0 +1,15 @@
+#!/bin/sh
+# Keeps xscreensaver from blanking or locking while a video player or browser
+# window is fullscreen on any display: every 30 seconds the idle timer is
+# reset if such a window exists.
+while sleep 30; do
+    for w in $(xprop -root _NET_CLIENT_LIST 2>/dev/null | sed 's/.*# //; s/,//g'); do
+        p=$(xprop -id "$w" _NET_WM_STATE WM_CLASS 2>/dev/null) || continue
+        case "$p" in *_NET_WM_STATE_FULLSCREEN*) ;; *) continue ;; esac
+        case "$p" in
+            *'"mpv"'*|*'"helium"'*|*'"Helium"'*|*'"librewolf"'*|*'"LibreWolf"'*|*'"surf"'*|*'"Surf"'*)
+                xscreensaver-command -deactivate >/dev/null 2>&1
+                break ;;
+        esac
+    done
+done

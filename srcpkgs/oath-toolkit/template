@@ -11,6 +11,10 @@ license="GPL-3.0-or-later"
 homepage="http://www.nongnu.org/oath-toolkit/"
 distfiles="http://download.savannah.gnu.org/releases/${pkgname}/${pkgname}-${version}.tar.gz"
 checksum=36eddfce8f2f36347fb257dbf878ba0303a2eaafe24eaa071d5cd302261046a9
+# libpskc calls malloc/free/strtoull without including stdlib.h; libxml2 2.14
+# headers no longer include it for them. liboath's usersfile.c uses strptime,
+# which glibc only declares with the extensions enabled.
+CFLAGS="-include stdlib.h -D_GNU_SOURCE"
 
 oath-toolkit-devel_package() {
 	short_desc+=" - development files"

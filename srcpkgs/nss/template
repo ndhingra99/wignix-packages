@@ -61,7 +61,7 @@ do_build() {
 	make -C nss ${makejobs} \
 		${CROSS_BUILD:+CROSS_COMPILE=1} OS_TEST="${_ARCH}" \
 		NATIVE_CC="${CC_FOR_BUILD}" \
-		NATIVE_FLAGS="${CFLAGS_FOR_BUILD}" \
+		NATIVE_FLAGS="${CFLAGS_FOR_BUILD} -D_FILE_OFFSET_BITS=64" \
 		NATIVE_LDFLAGS="${LDFLAGS_FOR_BUILD}" \
 		CCC="$CXX" ${_use64} \
 		all

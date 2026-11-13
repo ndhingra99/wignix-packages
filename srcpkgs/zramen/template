@@ -17,6 +17,11 @@ do_install() {
 	vdoc README.md
 	vmkdir etc/sv
 	vcopy sv/zramen etc/sv
+	cat >> "${PKGDESTDIR}/etc/sv/zramen/conf" <<-!
+	export ZRAM_COMP_ALGORITHM=zstd
+	export ZRAM_SIZE=50
+	export ZRAM_MAX_SIZE=8192
+	!
 	chmod 644 "${PKGDESTDIR}/etc/sv/zramen/conf"
 	chmod 755 "${PKGDESTDIR}/etc/sv/zramen/finish"
 	chmod 755 "${PKGDESTDIR}/etc/sv/zramen/run"

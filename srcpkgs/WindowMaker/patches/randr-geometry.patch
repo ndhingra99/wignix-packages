@@ -1,0 +1,83 @@
+A RandR screen change (a monitor plugged in or configured) refreshes the
+screen size, the Xinerama heads and the usable areas in place; upstream
+restarts the whole window manager. The same refresh runs on a root window
+ConfigureNotify, so builds without RandR follow a resize too.
+
+diff -Nurp a/src/event.c b/src/event.c
+--- a/src/event.c	2023-08-07 05:52:28.000000000 -0700
++++ b/src/event.c	2026-11-12 16:06:39.544559187 -0800
+@@ -271,10 +271,12 @@ void DispatchEvent(XEvent * event)
+ 		break;
+ 
+ 	case ConfigureNotify:
++		if (event->xconfigure.window == DefaultRootWindow(dpy)) {
+ #ifdef USE_RANDR
+-		if (event->xconfigure.window == DefaultRootWindow(dpy))
+ 			XRRUpdateConfiguration(event);
+ #endif
++			wScreenUpdateGeometry(wScreenForRootWindow(event->xconfigure.window));
++		}
+ 		break;
+ 
+ 	case SelectionRequest:
+@@ -580,9 +582,7 @@ static void handleExtensions(XEvent * ev
+ 		 * XRRUpdateConfiguration when screen configuration change notify
+ 		 * events are generated */
+ 		XRRUpdateConfiguration(event);
+-		WCHANGE_STATE(WSTATE_RESTARTING);
+-		Shutdown(WSRestartPreparationMode);
+-		Restart(NULL,True);
++		wScreenUpdateGeometry(wScreenForRootWindow(((XRRScreenChangeNotifyEvent *) event)->root));
+ 	}
+ #endif
+ }
+diff -Nurp a/src/screen.c b/src/screen.c
+--- a/src/screen.c	2026-11-12 16:05:29.172756162 -0800
++++ b/src/screen.c	2026-11-12 16:06:39.546091268 -0800
+@@ -810,6 +810,35 @@ WScreen *wScreenInit(int screen_number)
+ 	return scr;
+ }
+ 
++/*
++ * The screen was resized or its outputs changed (RandR): take the new size
++ * and head layout so fullscreen, placement and the usable areas follow the
++ * monitors that are there now.
++ */
++void wScreenUpdateGeometry(WScreen *scr)
++{
++	int old_heads;
++
++	if (!scr)
++		return;
++
++	old_heads = wXineramaHeads(scr);
++	scr->scr_width = WidthOfScreen(ScreenOfDisplay(dpy, scr->screen));
++	scr->scr_height = HeightOfScreen(ScreenOfDisplay(dpy, scr->screen));
++
++	if (scr->xine_info.screens)
++		wfree(scr->xine_info.screens);
++	wInitXinerama(scr);
++
++	if (wXineramaHeads(scr) != old_heads) {
++		wfree(scr->usableArea);
++		wfree(scr->totalUsableArea);
++		scr->usableArea = (WArea *) wmalloc(sizeof(WArea) * wXineramaHeads(scr));
++		scr->totalUsableArea = (WArea *) wmalloc(sizeof(WArea) * wXineramaHeads(scr));
++	}
++	wScreenUpdateUsableArea(scr);
++}
++
+ void wScreenUpdateUsableArea(WScreen *scr)
+ {
+ 	/*
+diff -Nurp a/src/screen.h b/src/screen.h
+--- a/src/screen.h	2023-08-07 05:52:28.000000000 -0700
++++ b/src/screen.h	2026-11-12 16:06:39.546540494 -0800
+@@ -347,6 +347,7 @@ WScreen *wScreenForWindow(Window window)
+ 
+ void wScreenFinish(WScreen *scr);
+ void wScreenUpdateUsableArea(WScreen *scr);
++void wScreenUpdateGeometry(WScreen *scr);
+ 
+ void create_logo_image(WScreen *scr);
+ #endif

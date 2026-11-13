@@ -84,7 +84,7 @@ esac
 
 if [ "$build_option_gnatboot" ]; then
 	case "$XBPS_TARGET_MACHINE" in
-	x86_64)
+	x86_64|x86_64_*)
 		_gnat_tarball="gnat-gpl-2017-x86_64-linux-bin.tar.gz"
 		distfiles+=" https://community.download.adacore.com/v1/9682e2e1f2f232ce03fe21d77b14c37a0de5649b?filename=$_gnat_tarball>$_gnat_tarball"
 		checksum+=" b942bcac20dea39748b39f8b624d9619f60a8dee2e8195dbe3829c835b0956e6"
@@ -135,7 +135,7 @@ fi
 case "$XBPS_TARGET_MACHINE" in
 	i686) _triplet="i686-pc-linux-gnu";;
 	i686-musl) _triplet="i686-linux-musl";;
-	x86_64) _triplet="x86_64-unknown-linux-gnu";;
+	x86_64|x86_64_*) _triplet="x86_64-unknown-linux-gnu";;
 	x86_64-musl) _triplet="x86_64-linux-musl";;
 	armv5tel) _triplet="arm-linux-gnueabi";;
 	armv5tel-musl) _triplet="arm-linux-musleabi";;

@@ -1,0 +1,2 @@
+# A monitor plugged in or pulled: configure the outputs of display :0.
+ACTION=="change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", RUN+="/usr/lib/wignix-display/hotplug"

@@ -1,0 +1,26 @@
+# Template file for 'wmfortune'
+pkgname=wmfortune
+version=0.241
+revision=1
+build_style=gnu-makefile
+makedepends="libXpm-devel libXext-devel libX11-devel"
+depends="fortune-mod"
+short_desc="Window Maker dockapp that shows a short fortune on click"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.dockapps.net/wmfortune"
+distfiles="https://www.dockapps.net/download/wmfortune-${version}.tar.gz"
+checksum=b149067b7e3521f7e03354b12754baaf9c5556af4d286bbd6d169b1db9f6dba0
+
+post_patch() {
+	vsed -i '1i #include <string.h>' wmfortune.c dockapp.c
+}
+
+do_build() {
+	make CC="$CC" OPTIMIZE="$CFLAGS" XLIBDIR=/usr/lib
+}
+
+do_install() {
+	vbin wmfortune
+	vdoc README
+}
