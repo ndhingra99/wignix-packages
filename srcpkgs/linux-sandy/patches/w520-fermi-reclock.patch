@@ -1,6 +1,7 @@
 nouveau: performance level switching for the ThinkPad W520's Quadro 2000M
 (GF106GLM, NVC3, DDR3).  Active only when DMI says "ThinkPad W520" and the
-chipset is NVC3; every other GPU behaves as upstream.
+chipset is NVC3; every other GPU behaves as upstream, apart from the
+copy-engine image change listed below.
 
 - Memory is taken to the highest VBIOS level's clock (900 MHz) when the
   driver loads and stays there.  The engine clocks and the voltage run
@@ -30,6 +31,13 @@ chipset is NVC3; every other GPU behaves as upstream.
   With NVIDIA's firmware every channel gets a ZCULL save buffer (context
   image 0x1c = 2, 0x20 = address >> 8), so several programs can use ZCULL
   at once.  NvGrUseFW=0 and NvGrZcullCtxsw=0 turn these off.
+- ce/fuc: the Fermi copy-engine image sets bit 10 of the engine's control
+  register on launches that use FORMAT.  Without it the engine ignores the
+  address high bytes and faults on any address above 4 GiB.  This one is
+  not limited to the W520: it changes the built-in image for every Fermi
+  card (the kernel itself never uses that engine on Fermi; a Vulkan driver
+  does).  gf100.fuc3.h was changed by hand to what the com.fuc change
+  assembles to (one immediate).
 - nouveau.config=NvW520Reclock=0 disables all of it; NvMemExec=0 keeps the
   memory clock where it is and switches engine clocks only.
 - The driver logs the VBIOS tables and the clock registers at load
@@ -381,6 +389,35 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nouveau_w520.h b/drivers/gpu/drm/nouveau/no
 +void nouveau_w520_init(struct nouveau_drm *);
 +void nouveau_w520_fini(struct nouveau_drm *);
 +#endif
+diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/com.fuc b/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/com.fuc
+--- a/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/com.fuc
++++ b/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/com.fuc
+@@ -788,7 +788,13 @@ cmd_exec:
+    xbit $r15 $r3 0
+    bra e #cmd_exec_no_format
+       call #cmd_exec_set_format
++#ifdef GT215
+       mov $r4 0x200
++#else
++      // bit 10 makes the engine use the address high bytes in
++      // SRC_CFG/DST_CFG; without it addresses above 4GiB lose them
++      mov $r4 0x600
++#endif
+       bra #cmd_exec_init_src_surface
+    cmd_exec_no_format:
+       mov $r6 0x810
+diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/gf100.fuc3.h b/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/gf100.fuc3.h
+--- a/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/gf100.fuc3.h
++++ b/drivers/gpu/drm/nouveau/nvkm/engine/ce/fuc/gf100.fuc3.h
+@@ -518,7 +518,7 @@ static uint32_t gf100_ce_code[] = {
+ 	0xf4003fc8,
+ 	0x21f50e0b,
+ 	0x47f101af,
+-	0x0ef40200,
++	0x0ef40600,
+ /* 0x04cd: cmd_exec_no_format */
+ 	0x1067f11e,
+ 	0x0664b608,
 diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/engine/gr/gf100.c b/drivers/gpu/drm/nouveau/nvkm/engine/gr/gf100.c
 --- a/drivers/gpu/drm/nouveau/nvkm/engine/gr/gf100.c
 +++ b/drivers/gpu/drm/nouveau/nvkm/engine/gr/gf100.c
