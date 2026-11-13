@@ -8,9 +8,9 @@ chipset is NVC3; every other GPU behaves as upstream.
   battery, switching at every AC adapter event.
   nouveau.config=NvClkMode=disabled (or NvClkModeAC / NvClkModeDC with a
   level or "disabled") overrides the level choice; NvW520HoldVolt=1 keeps
-  the highest level's voltage on battery; NvW520LowVolt=1 runs every
-  level at the lowest level's voltage (0.83 V instead of 0.88 V at the
-  highest level: below what the VBIOS specifies, off by default);
+  the highest level's voltage on battery; every level runs at
+  the lowest level's voltage (0.83 V instead of 0.88 V at the highest
+  level, below what the VBIOS specifies) unless NvW520LowVolt=0;
   NvW520EngExec=0 leaves the engine clocks alone (diagnosis).
 - clk/gf100.c: engine clocks follow the VBIOS source flag per node (divider
   or PLL), keep the VBIOS main divider when a post divider reaches the
@@ -577,14 +577,14 @@ diff -Nurp a/drivers/gpu/drm/nouveau/nvkm/subdev/clk/base.c b/drivers/gpu/drm/no
  
 +	/* The voltage follows the engine clocks while memory stays at the
 +	 * highest level's clock.  NvW520HoldVolt=1 keeps the highest
-+	 * level's voltage instead.  NvW520LowVolt=1 runs every level at the
++	 * level's voltage instead.  By default every level runs at the
 +	 * lowest level's voltage, below what the VBIOS asks for at the
-+	 * higher clocks.
++	 * higher clocks; NvW520LowVolt=0 gives each level its own.
 +	 */
 +	volt_id = cstate->voltage;
 +	volt_min = pstate->base.voltage;
 +	if (clk->pwrsrc_levels &&
-+	    nvkm_boolopt(device->cfgopt, "NvW520LowVolt", false)) {
++	    nvkm_boolopt(device->cfgopt, "NvW520LowVolt", true)) {
 +		struct nvkm_pstate *low =
 +			list_first_entry(&clk->states, typeof(*low), head);
 +
