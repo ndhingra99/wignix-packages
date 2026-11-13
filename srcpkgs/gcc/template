@@ -339,6 +339,16 @@ do_configure() {
 	export CFLAGS="${CFLAGS/-D_FORTIFY_SOURCE=2/}"
 	export CXXFLAGS="${CXXFLAGS/-D_FORTIFY_SOURCE=2/}"
 
+	# 32-bit runtime libraries (libgcc, libstdc++ ...) serve old i386 callers
+	# with a 4-byte aligned stack, and libgcc's unwinder cannot realign in
+	# __builtin_eh_return, so they are built generic i686 like upstream.
+	case "$XBPS_TARGET_MACHINE" in
+		i686)
+			export CFLAGS="${CFLAGS/-march=sandybridge -mtune=sandybridge -mincoming-stack-boundary=2/-march=i686 -mtune=generic}"
+			export CXXFLAGS="${CXXFLAGS/-march=sandybridge -mtune=sandybridge -mincoming-stack-boundary=2/-march=i686 -mtune=generic}"
+			;;
+	esac
+
 	# Disable explicit -fno-PIE, gcc will figure this out itself.
 	export CFLAGS="${CFLAGS//-fno-PIE/}"
 	export CXXFLAGS="${CXXFLAGS//-fno-PIE/}"

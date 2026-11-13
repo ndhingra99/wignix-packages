@@ -244,6 +244,11 @@ _setup_build_env() {
 	CC="clang"
 	CXX="clang++"
 
+	# clang has no -mincoming-stack-boundary; -mstackrealign is its way to
+	# serve 32-bit callers that keep a 4-byte aligned stack.
+	CFLAGS=${CFLAGS/-mincoming-stack-boundary=2/-mstackrealign}
+	CXXFLAGS=${CXXFLAGS/-mincoming-stack-boundary=2/-mstackrealign}
+
 	if [ "$CROSS_BUILD" ]; then
 		_setup_cross_cflags
 	fi
