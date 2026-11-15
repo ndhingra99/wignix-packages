@@ -1,0 +1,6 @@
+case "${ACTION}" in
+post)
+	# The installer mounts /proc into the target, so the fitted CPU is known here.
+	[ -r /proc/cpuinfo ] && /usr/libexec/w520-cpu-limits
+	;;
+esac

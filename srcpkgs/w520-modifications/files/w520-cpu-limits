@@ -1,0 +1,36 @@
+#!/bin/sh
+# TLP CPU limits for the ThinkPad W520, chosen from the fitted CPU and written
+# to /etc/tlp.d/10-w520-cpu.conf at every boot (runit core-services) and at
+# package install, so a swapped CPU or a moved drive still gets the right ones.
+#   XM parts (i7-2920XM, i7-2960XM): turbo off and performance capped at 72 %
+#     in every power state; at 100 % the kernel's thermal shutdown trips under
+#     sustained load.
+#   QM parts (i7-2x20QM, i7-2x30QM, ...): turbo off; the quad cores overheat
+#     with it on.
+#   M dual cores (i5-2520M, i7-2620M, ...): no limits, TLP defaults.
+conf=/etc/tlp.d/10-w520-cpu.conf
+[ -d /etc/tlp.d ] || exit 0
+model=$(sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -n 1)
+case "$model" in
+*XM*)
+	new="# W520 with $model: no turbo, capped at 72 % (w520-modifications).
+CPU_BOOST_ON_AC=0
+CPU_BOOST_ON_BAT=0
+CPU_BOOST_ON_SAV=0
+CPU_MIN_PERF_ON_AC=0
+CPU_MAX_PERF_ON_AC=72
+CPU_MIN_PERF_ON_BAT=0
+CPU_MAX_PERF_ON_BAT=72
+CPU_MIN_PERF_ON_SAV=0
+CPU_MAX_PERF_ON_SAV=72" ;;
+*QM*)
+	new="# W520 with $model: no turbo (w520-modifications).
+CPU_BOOST_ON_AC=0
+CPU_BOOST_ON_BAT=0
+CPU_BOOST_ON_SAV=0" ;;
+*)
+	rm -f "$conf"
+	exit 0 ;;
+esac
+[ "$(cat "$conf" 2>/dev/null)" = "$new" ] && exit 0
+printf '%s\n' "$new" > "$conf"
