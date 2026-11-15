@@ -1,7 +1,13 @@
 # Template file for 'wmaker-desktop'
 pkgname=wmaker-desktop
 version=1
-revision=6
+revision=8
+# Empty folders every new user (the live wig too) starts with; the screen
+# recorder writes into Videos/ScreenCaptures. (An empty directory does not
+# survive packaging, so they are made at install time.)
+make_dirs="/etc/skel/Videos/ScreenCaptures 0755 root root
+ /etc/skel/Documents 0755 root root
+ /etc/skel/Keys 0755 root root"
 # GTK2/GTK3/Qt5/Qt6 look that matches the Window Maker setup, plus the three
 # applications on its root menu. Window Maker itself owns the WM defaults.
 depends="WindowMaker pcmanfm rxvt-unicode feh mpv greybird-themes gtk-engine-murrine

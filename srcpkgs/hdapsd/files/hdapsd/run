@@ -1,9 +1,11 @@
 #!/bin/sh
 # Parks the disk heads on a sudden drop. Needs the hdaps sensor, loaded by
 # 80-hdaps.rules on ThinkPads; on machines without it the service stays quiet.
+# Positions come from the kernel's input device, so the daemon sleeps until
+# the machine moves; polling sysfs (-y) would cost an EC read per sample.
 [ -r ./conf ] && . ./conf
 if [ ! -r /sys/devices/platform/hdaps/position ]; then
 	sleep 60
 	exit 0
 fi
-exec hdapsd -a -y ${OPTS} 2>&1
+exec hdapsd -a ${OPTS} 2>&1

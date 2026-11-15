@@ -1,4 +1,4 @@
-/* WigNix screen recording. Mod4+Shift+F8 runs this: the first press picks a
+/* WigNix screen recording. Shift+Print runs this: the first press picks a
  * region with slop and starts recording; a press while recording stops it. */
 #include "recorder.h"
 

@@ -9,3 +9,9 @@ URxvt.iso14755_52: false
 URxvt.keysym.Shift-Control-C: eval:selection_to_clipboard
 URxvt.keysym.Shift-Control-V: eval:paste_clipboard
 URxvt.perl-ext-common: default,-confirm-paste
+
+! One cursor everywhere: libXcursor swaps the core cursors Window Maker, the
+! dockapps and urxvt use for the same theme and size GTK and Helium draw
+! (gtk-cursor-theme-size in /etc/gtk-3.0/settings.ini matches).
+Xcursor.theme: Adwaita
+Xcursor.size: 24

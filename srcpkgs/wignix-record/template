@@ -1,12 +1,12 @@
 # Template file for 'wignix-record'
 pkgname=wignix-record
 version=1
-revision=2
+revision=3
 build_style=qmake
 hostmakedepends="qt5-qmake qt5-host-tools"
 makedepends="qt5-devel"
 depends="slop ffmpeg pulseaudio-utils"
-short_desc="Record a part of the screen with the system's audio (Mod4+Shift+F8)"
+short_desc="Record a part of the screen with the system's audio (Shift+Print)"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT"
 homepage="https://wignix.net/repo/wignix-core2"

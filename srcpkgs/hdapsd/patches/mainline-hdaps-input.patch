@@ -1,0 +1,16 @@
+The kernel's own hdaps driver names its input device "isa1600/input0" and
+polls the accelerometer itself (20 Hz); hdapsd only knew tp_smapi's
+"hdaps/input1" and fell back to reading sysfs in a loop, where every read
+is an EC transaction with busy-waits. Try the kernel's device as well.
+
+--- a/src/hdapsd.c
++++ b/src/hdapsd.c
+@@ -1057,6 +1057,8 @@
+ 	if (!poll_sysfs && !hardware_logic) {
+ 		if (position_interface == INTERFACE_HDAPS) {
+ 			hdaps_input_nr = device_find_byphys("hdaps/input1");
++			if (hdaps_input_nr < 0)
++				hdaps_input_nr = device_find_byphys("isa1600/input0");
+ 			hdaps_input_fd = device_open(hdaps_input_nr);
+ 			if (hdaps_input_fd < 0) {
+ 				printlog(stdout,
