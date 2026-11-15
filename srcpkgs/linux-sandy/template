@@ -1,7 +1,7 @@
 # Template file for 'linux-sandy'
 pkgname=linux-sandy
 version=7.3.1
-revision=16
+revision=21
 short_desc="Trimmed hardened Linux for Sandy Bridge clients (${version%.*} stable)"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="GPL-2.0-only"
