@@ -1,0 +1,21 @@
+#!/bin/sh
+# Installs the current stable Rust for this user with the official rustup-init
+# script (static.rust-lang.org), into ~/.rustup and ~/.cargo; ~/.cargo/bin is
+# on the PATH through /etc/profile.d/rustup-init.sh. Needs the network; safe
+# to run again, which updates the toolchain in place.
+if ! ip route 2>/dev/null | grep -q '^default'; then
+	echo "No network: run wignix-rust-setup once you are online." >&2
+	exit 1
+fi
+if [ -x "$HOME/.cargo/bin/rustup" ]; then
+	"$HOME/.cargo/bin/rustup" update stable || exit 1
+else
+	# /tmp is mounted noexec here; the script unpacks the installer binary
+	# into TMPDIR and runs it, so that has to be somewhere executable.
+	export TMPDIR="$HOME/.cache/rustup-init"
+	mkdir -p "$TMPDIR"
+	sh /usr/share/rustup-init/rustup-init.sh -y --no-modify-path \
+		--profile default --default-toolchain stable || { rm -rf "$TMPDIR"; exit 1; }
+	rm -rf "$TMPDIR"
+fi
+echo "$("$HOME/.cargo/bin/rustc" --version), $("$HOME/.cargo/bin/cargo" --version) ready."

@@ -1,0 +1,48 @@
+# Template file for 'monero'
+pkgname=monero
+version=0.18.5.4
+revision=1
+build_style=cmake
+# The release tarball carries the submodules, so the git-based check is
+# skipped. ARCH=default: the compiler flags of the build profile set the CPU
+# floor, not a -march of monero's own. No hardware wallets (Trezor off, and
+# without hidapi the Ledger code is not compiled). GNU readline gives
+# monero-wallet-cli line editing and history.
+configure_args="-DMANUAL_SUBMODULES=1 -DARCH=default -DBUILD_64=ON
+ -DUSE_DEVICE_TREZOR=OFF -DBUILD_GUI_DEPS=OFF -DBUILD_DOCUMENTATION=OFF
+ -DBUILD_TESTS=OFF -DUSE_READLINE=ON -DSTACK_TRACE=OFF"
+hostmakedepends="pkg-config"
+makedepends="boost-devel unbound-devel zeromq-devel libsodium-devel
+ openssl-devel readline-devel libunwind-devel"
+short_desc="Monero node and command-line wallet"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="BSD-3-Clause"
+homepage="https://www.getmonero.org/"
+changelog="https://github.com/monero-project/monero/releases"
+distfiles="https://downloads.getmonero.org/cli/monero-source-v${version}.tar.bz2"
+checksum=3c5aabb6e8abcabb58169cf4ad60b11be23cd7384c051a40ed2b23490d842bab
+conf_files="/etc/monerod.conf"
+# The monerod runit service runs as this account; the chain lives in its
+# home. The service is installed disabled, like every other.
+system_accounts="_monero"
+_monero_homedir="/var/lib/monero"
+make_dirs="/var/lib/monero 0750 _monero _monero
+ /var/log/monero 0750 _monero _monero"
+
+# The install rules also want the wallet library's headers and static
+# archives; only the programs are shipped.
+do_install() {
+	local _b
+	for _b in monerod monero-wallet-cli monero-wallet-rpc \
+		monero-gen-trusted-multisig monero-gen-ssl-cert \
+		monero-blockchain-import monero-blockchain-export \
+		monero-blockchain-mark-spent-outputs monero-blockchain-usage \
+		monero-blockchain-ancestry monero-blockchain-depth \
+		monero-blockchain-stats monero-blockchain-prune \
+		monero-blockchain-prune-known-spent-data; do
+		vbin build/bin/${_b}
+	done
+	vinstall utils/conf/monerod.conf 644 etc
+	vsv monerod
+	vlicense LICENSE
+}

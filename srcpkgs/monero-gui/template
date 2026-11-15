@@ -1,0 +1,43 @@
+# Template file for 'monero-gui'
+pkgname=monero-gui
+version=0.18.5.4
+revision=1
+build_style=cmake
+# The release tarball carries the monero tree and its submodules, so the
+# git-based submodule check is skipped. ARCH=default: the compiler flags of
+# the build profile set the CPU floor, not a -march of monero's own. No
+# self-updater on a packaged build, no hardware wallets (Trezor off, and
+# without hidapi the Ledger code is not compiled); the desktop entry is
+# installed here.
+configure_args="-DMANUAL_SUBMODULES=1 -DARCH=default -DBUILD_64=ON
+ -DWITH_UPDATER=OFF -DWITH_DESKTOP_ENTRY=OFF -DWITH_SCANNER=OFF
+ -DUSE_DEVICE_TREZOR=OFF -DSKIP_OPTIONAL_MONERO_BINARIES=ON
+ -DBUILD_DOCUMENTATION=OFF -DBUILD_TESTS=OFF -DUSE_READLINE=OFF
+ -DSTACK_TRACE=OFF"
+hostmakedepends="pkg-config qt5-host-tools qt5-qmake qt5-tools"
+makedepends="qt5-devel qt5-declarative-devel qt5-svg-devel boost-devel
+ unbound-devel zeromq-devel libsodium-devel libgcrypt-devel openssl-devel
+ expat-devel libunwind-devel"
+# QML modules the wallet imports at run time (not shared libraries).
+depends="qt5-quickcontrols qt5-quickcontrols2 qt5-graphicaleffects qt5-multimedia
+ qt5-xmlpatterns qt5-svg"
+short_desc="Monero wallet with a graphical interface (monero-wallet-gui)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="BSD-3-Clause"
+homepage="https://www.getmonero.org/"
+changelog="https://github.com/monero-project/monero-gui/releases"
+distfiles="https://downloads.getmonero.org/gui/monero-gui-source-v${version}.tar.bz2"
+checksum=4ae93a69c26a540fb4ff1f26d4d5e477f5167509310db91c1e49773f46de949e
+
+# The monero subtree's install rules want binaries this build leaves out
+# (monero-wallet-rpc) and its static libraries; only the wallet is shipped.
+do_install() {
+	vbin build/bin/monero-wallet-gui
+	vlicense LICENSE
+	vinstall share/org.getmonero.Monero.desktop 644 usr/share/applications
+	local _s
+	for _s in 16 24 32 48 64 96 128 256; do
+		vinstall images/appicons/${_s}x${_s}.png 644 \
+			usr/share/icons/hicolor/${_s}x${_s}/apps org.getmonero.Monero.png
+	done
+}

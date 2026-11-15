@@ -3,10 +3,10 @@
 # the X interface down to what a slow machine can render.
 pkgname=wignix-helium-extras
 version=4.25.1
-revision=1
+revision=3
 create_wrksrc=yes
 hostmakedepends="unzip"
-short_desc="Extensions Helium loads for every user (Control Panel for Twitter)"
+short_desc="Helium add-ons for every user: Control Panel for Twitter, no passkeys"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT"
 homepage="https://github.com/insin/control-panel-for-twitter"
@@ -17,5 +17,9 @@ do_install() {
 	vmkdir usr/share/wignix-helium/control-panel-for-twitter
 	cp -r . ${DESTDIR}/usr/share/wignix-helium/control-panel-for-twitter/
 	vinstall ${FILESDIR}/20-wignix-extras.conf 644 etc/helium/flags.d
+	vinstall ${FILESDIR}/30-no-passkeys.conf 644 etc/helium/flags.d
+	# Chromium policy (Helium reads the unbranded chromium path): no infobar
+	# about the developer flags above; the menu shows the browser as managed.
+	vinstall ${FILESDIR}/wignix.json 644 etc/chromium/policies/managed
 	vlicense LICENSE
 }

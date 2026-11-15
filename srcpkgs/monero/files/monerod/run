@@ -1,0 +1,6 @@
+#!/bin/sh
+# Full node as the _monero account; data directory and log file come from
+# /etc/monerod.conf.
+exec 2>&1
+exec chpst -u _monero:_monero monerod --config-file=/etc/monerod.conf \
+	--non-interactive

@@ -1,0 +1,24 @@
+# Template file for 'rustup-init'
+# The official rustup-init script from static.rust-lang.org, the Rust
+# project's own distribution host (what https://sh.rustup.rs serves). The URL
+# is not versioned: the checksum pins the script of the rustup release named
+# in version, and a changed script fails the fetch until both are bumped.
+# Rust itself is installed per user by wignix-rust-setup.
+pkgname=rustup-init
+version=1.29.3
+revision=2
+depends="curl bash iproute2"
+short_desc="Official rustup-init script with the WigNix per-user Rust setup"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Apache-2.0 OR MIT"
+homepage="https://rustup.rs/"
+distfiles="https://static.rust-lang.org/rustup/rustup-init.sh>${pkgname}-${version}.sh"
+checksum=d890e2fef6fa991b19cde2e608199bc1dca4e37f41f884edf8849ff693048de6
+skip_extraction="${pkgname}-${version}.sh"
+
+do_install() {
+	vinstall ${XBPS_SRCDISTDIR}/${pkgname}-${version}/${pkgname}-${version}.sh 755 \
+		usr/share/rustup-init rustup-init.sh
+	vinstall ${FILESDIR}/rustup-init.sh 644 etc/profile.d
+	vbin ${FILESDIR}/wignix-rust-setup
+}

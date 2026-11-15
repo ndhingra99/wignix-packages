@@ -1,0 +1,33 @@
+No passkeys: the browser extension's passkeys requests are refused and the
+passkey menu entries are hidden, with or without browser integration.
+
+--- a/src/browser/BrowserAction.cpp
++++ b/src/browser/BrowserAction.cpp
+@@ -109,9 +109,9 @@
+     } else if (action.compare("get-database-entries", Qt::CaseSensitive) == 0) {
+         return handleGetDatabaseEntries(json, action);
+     } else if (action.compare(BROWSER_REQUEST_PASSKEYS_GET) == 0) {
+-        return handlePasskeysGet(json, action);
++        return getErrorReply(action, ERROR_KEEPASS_ACTION_CANCELLED_OR_DENIED);
+     } else if (action.compare(BROWSER_REQUEST_PASSKEYS_REGISTER) == 0) {
+-        return handlePasskeysRegister(json, action);
++        return getErrorReply(action, ERROR_KEEPASS_ACTION_CANCELLED_OR_DENIED);
+     }
+ 
+     // Action was not recognized
+--- a/src/gui/MainWindow.cpp
++++ b/src/gui/MainWindow.cpp
+@@ -343,11 +343,11 @@
+     m_ui->actionImport->setIcon(icons()->icon("document-import"));
+     m_ui->menuExport->setIcon(icons()->icon("document-export"));
+ 
+-#ifndef KPXC_FEATURE_BROWSER
++    // No passkeys: these entries are always hidden.
+     m_ui->actionPasskeys->setVisible(false);
+     m_ui->actionImportPasskey->setVisible(false);
+     m_ui->actionEntryImportPasskey->setVisible(false);
+-#endif
++    m_ui->actionEntryRemovePasskey->setVisible(false);
+ 
+     m_ui->actionEntryNew->setIcon(icons()->icon("entry-new"));
+     m_ui->actionEntryClone->setIcon(icons()->icon("entry-clone"));
