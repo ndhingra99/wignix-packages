@@ -38,7 +38,6 @@ USERGROUPS_DONE=
 USERACCOUNT_DONE=
 BOOTLOADER_DONE=
 PARTITIONS_DONE=
-NETWORK_DONE=
 FILESYSTEMS_DONE=
 ENCRYPTION_DONE=
 LUKS_PASS=
@@ -762,8 +761,9 @@ menu_useraccount() {
     done
 
     # Preselected: wheel for password sudo and wpa_supplicant control, storage for
-    # mounting drives and shares through udisks2, input/network/plugdev for the desktop.
-    _groups="wheel,audio,video,input,storage,network,plugdev,floppy,cdrom,optical,kvm,users,xbuilder"
+    # mounting drives and shares through udisks2, input/network/plugdev for the
+    # desktop, kvm and libvirt for virtual machines through virt-manager.
+    _groups="wheel,audio,video,input,storage,network,plugdev,floppy,cdrom,optical,kvm,libvirt,users,xbuilder"
     while true; do
         _desc="Select group membership for login '$(get_option USERLOGIN)':"
         for _group in $(cat /etc/group); do
@@ -800,25 +800,22 @@ menu_useraccount() {
 # /boot and sets up the daily check whose report lands in the primary user's
 # home (root's when no user account was created).
 init_aide() {
-    local _user _total
+    local _total
 
     [ -x $TARGETDIR/usr/bin/aide ] || return
-    _user="$(get_option USERLOGIN)"
-    [ -n "$_user" ] || _user=root
 
     mkdir -p $TARGETDIR/etc/cron.daily
-    cat > $TARGETDIR/etc/cron.daily/aide-report <<EOF
+    cat > $TARGETDIR/etc/cron.daily/aide-report <<'EOF'
 #!/bin/sh
-# Daily AIDE check; the report is readable only by ${_user}.
-_user=${_user}
-_home=\$(getent passwd "\$_user" | cut -d: -f6)
-[ -d "\$_home" ] || exit 0
-_out="\$_home/aide-report-\$(date +%Y-%m-%d).txt"
-rm -f "\$_out"
+# Daily AIDE check; the reports collect in root's ~/aide, readable by root only.
+_dir=/root/aide
+mkdir -p "$_dir"
+chmod 700 "$_dir"
+_out="$_dir/aide-report-$(date +%Y-%m-%d).txt"
+rm -f "$_out"
 set -C
-aide --check > "\$_out" 2>&1
-chown "\$_user" "\$_out"
-chmod 600 "\$_out"
+aide --check > "$_out" 2>&1
+chmod 600 "$_out"
 EOF
     chmod 755 $TARGETDIR/etc/cron.daily/aide-report
 
@@ -912,187 +909,6 @@ failed to install GRUB to $dev!\nCheck $LOG for errors." ${MSGBOXSIZE}
         DIALOG --msgbox "${BOLD}${RED}ERROR${RESET}: \
 failed to run grub-mkconfig!\nCheck $LOG for errors." ${MSGBOXSIZE}
         DIE 1
-    fi
-}
-
-test_network() {
-    # Reset the global variable to ensure that network is accessible for this test.
-    NETWORK_DONE=
-
-    # The disc installs from itself; this only has to prove the link works:
-    # a default route and one small file from the upstream mirror.
-    local status=1
-    if ip route | grep -q '^default' &&
-       xbps-uhelper fetch https://repo-default.voidlinux.org/current/x86_64-repodata >$LOG 2>&1; then
-        status=0
-    fi
-    rm -f x86_64-repodata
-
-    if [ "$status" -eq 0 ]; then
-        DIALOG --msgbox "Network is working properly!" ${MSGBOXSIZE}
-        NETWORK_DONE=1
-        return 1
-    fi
-    if [ "$1" = "nm" ]; then
-        DIALOG --msgbox "Network Manager is enabled but network is inaccessible, please set it up externally with nmcli, nmtui, or the Network Manager tray applet." ${MSGBOXSIZE}
-    else
-        DIALOG --msgbox "Network is inaccessible, please set it up properly." ${MSGBOXSIZE}
-    fi
-}
-
-configure_wifi() {
-    local dev="$1" ssid enc pass _wpasupconf=/etc/wpa_supplicant/wpa_supplicant.conf
-
-    DIALOG --form "Wireless configuration for ${dev}\n(encryption type: wep, wpa, or sae)" 0 0 0 \
-        "SSID:" 1 1 "" 1 16 32 0 \
-        "Encryption:" 2 1 "" 2 16 4 3 \
-        "Password:" 3 1 "" 3 16 63 0 || return 1
-    readarray -t values <<<$(cat $ANSWER)
-    ssid="${values[0]}"; enc="${values[1]}"; pass="${values[2]}"
-
-    if [ -z "$ssid" ]; then
-        DIALOG --msgbox "Invalid SSID." ${MSGBOXSIZE}
-        return 1
-    elif [ -z "$enc" ] || [[ "$enc" != "wep" && "$enc" != "wpa" && "$enc" != "sae" ]]; then
-        DIALOG --msgbox "Invalid encryption type (possible values: wep, wpa, or sae)." ${MSGBOXSIZE}
-        return 1
-    elif [ -z "$pass" ]; then
-        DIALOG --msgbox "Invalid AP password." ${MSGBOXSIZE}
-    fi
-
-    # reset the configuration to the default, if necessary
-    # otherwise backup the configuration
-    if [ -f ${_wpasupconf}.orig ]; then
-        cp -f ${_wpasupconf}.orig ${_wpasupconf}
-    else
-        cp -f ${_wpasupconf} ${_wpasupconf}.orig
-    fi
-    if [ "$enc" = "wep" ]; then
-        cat << EOF >> ${_wpasupconf}
-network={
-  ssid="$ssid"
-  wep_key0="$pass"
-  wep_tx_keyidx=0
-  auth_alg=SHARED
-}
-EOF
-    elif [ "$enc" = "sae" ]; then
-        cat << EOF >> ${_wpasupconf}
-network={
-    ssid="$ssid"
-    key_mgmt=SAE
-    sae_password="$pass"
-    ieee80211w=2
-}
-EOF
-    else
-        wpa_passphrase "$ssid" "$pass" >> ${_wpasupconf}
-    fi
-
-    sv restart wpa_supplicant
-    configure_net_dhcp $dev
-    return $?
-}
-
-configure_net() {
-    local dev="$1" rval
-
-    DIALOG --yesno "Do you want to use DHCP for $dev?" ${YESNOSIZE}
-    rval=$?
-    if [ $rval -eq 0 ]; then
-        configure_net_dhcp $dev
-    elif [ $rval -eq 1 ]; then
-        configure_net_static $dev
-    fi
-}
-
-iface_setup() {
-    ip addr show dev $1 | grep -q -e 'inet ' -e 'inet6 '
-    return $?
-}
-
-configure_net_dhcp() {
-    local dev="$1"
-
-    iface_setup $dev
-    if [ $? -eq 1 ]; then
-        sv restart dhcpcd 2>&1 | tee $LOG | \
-            DIALOG --progressbox "Initializing $dev via DHCP..." ${WIDGET_SIZE}
-        if [ $? -ne 0 ]; then
-            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} failed to run dhcpcd. See $LOG for details." ${MSGBOXSIZE}
-            return 1
-        fi
-        export -f iface_setup
-        timeout 10s bash -c "while true; do iface_setup $dev; sleep 0.25; done"
-        if [ $? -eq 1 ]; then
-            DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} DHCP request failed for $dev. Check $LOG for errors." ${MSGBOXSIZE}
-            return 1
-        fi
-    fi
-    test_network
-    if [ $? -eq 1 ]; then
-        set_option NETWORK "${dev} dhcp"
-    fi
-}
-
-configure_net_static() {
-    local ip gw dns1 dns2 dev=$1
-
-    DIALOG --form "Static IP configuration for $dev:" 0 0 0 \
-        "IP address:" 1 1 "192.168.0.2" 1 21 20 0 \
-        "Gateway:" 2 1 "192.168.0.1" 2 21 20 0 \
-        "DNS Primary" 3 1 "8.8.8.8" 3 21 20 0 \
-        "DNS Secondary" 4 1 "8.8.4.4" 4 21 20 0 || return 1
-
-    set -- $(cat $ANSWER)
-    ip=$1; gw=$2; dns1=$3; dns2=$4
-    echo "running: ip link set dev $dev up" >$LOG
-    ip link set dev $dev up >$LOG 2>&1
-    if [ $? -ne 0 ]; then
-        DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} Failed to bring $dev interface." ${MSGBOXSIZE}
-        return 1
-    fi
-    echo "running: ip addr add $ip dev $dev" >$LOG
-    ip addr add $ip dev $dev >$LOG 2>&1
-    if [ $? -ne 0 ]; then
-        DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} Failed to set ip to the $dev interface." ${MSGBOXSIZE}
-        return 1
-    fi
-    ip route add default via $gw >$LOG 2>&1
-    if [ $? -ne 0 ]; then
-        DIALOG --msgbox "${BOLD}${RED}ERROR:${RESET} failed to setup your gateway." ${MSGBOXSIZE}
-        return 1
-    fi
-    echo "nameserver $dns1" >/etc/resolv.conf
-    echo "nameserver $dns2" >>/etc/resolv.conf
-    test_network
-    if [ $? -eq 1 ]; then
-        set_option NETWORK "${dev} static $ip $gw $dns1 $dns2"
-    fi
-}
-
-menu_network() {
-    local dev addr f DEVICES
-
-    if [ -e /var/service/NetworkManager ]; then
-        test_network nm
-        return
-    fi
-
-    for f in $(ls /sys/class/net); do
-        [ "$f" = "lo" ] && continue
-        addr=$(cat /sys/class/net/$f/address)
-        DEVICES="$DEVICES $f $addr"
-    done
-    DIALOG --title " Select the network interface to configure " \
-        --menu "$MENULABEL" ${MENUSIZE} ${DEVICES}
-    if [ $? -eq 0 ]; then
-        dev=$(cat $ANSWER)
-        if $(echo $dev|egrep -q "^wl.*" 2>/dev/null); then
-            configure_wifi $dev
-        else
-            configure_net $dev
-        fi
     fi
 }
 
@@ -1504,11 +1320,15 @@ install_disc_repo() {
     local _repo=/run/initramfs/live/repo _f= _pkgs=
     [ -d $_repo ] || return 0
     for _f in $_repo/*.xbps; do
+        # An empty repository (nothing dropped from the rootfs) leaves the
+        # pattern itself; a RAM boot has no disc at all.
+        [ -f "$_f" ] || continue
         _f=${_f##*/}
         _f=${_f%.*.xbps}
         case "$_f" in *-modifications-*) continue ;; esac
         _pkgs="$_pkgs $(xbps-uhelper getpkgname "$_f")"
     done
+    _pkgs=$(echo $_pkgs)
     [ -n "$_pkgs" ] || return 0
     echo "Installing the disc repository: $_pkgs" >$LOG
     stdbuf -oL xbps-install -r $TARGETDIR --repository=$_repo -y $_pkgs 2>&1 | \
@@ -1537,9 +1357,15 @@ install_machine_package() {
     if [ "$_pkg" != macpro2013-modifications ] && [ -f $TARGETDIR/etc/default/grub ]; then
         sed -i -e 's|^GRUB_CMDLINE_LINUX_DEFAULT="|&lockdown=integrity |' $TARGETDIR/etc/default/grub
     fi
+    # The copied rootfs carries the machine-package repository; the installed
+    # system has no use for it.
+    rm -rf $TARGETDIR/usr/share/wignix/repo
     [ -n "$_pkg" ] || return 0
+    # The machine packages ride inside the live rootfs (a RAM boot has no disc
+    # left to read); the disc repository is added when it is still mounted.
+    _repo="--repository=/usr/share/wignix/repo"
     if [ -d /run/initramfs/live/repo ]; then
-        _repo="--repository=/run/initramfs/live/repo"
+        _repo="$_repo --repository=/run/initramfs/live/repo"
     fi
     INFOBOX "Installing $_pkg ..." 4 60
     echo "Installing $_pkg ..." >$LOG
@@ -1559,11 +1385,10 @@ install_b43_firmware() {
         fi
     done
     [ -n "$_found" ] || return 0
-    INFOBOX "Downloading the Broadcom Wi-Fi firmware ..." 4 60
-    if ! b43-firmware-install -r $TARGETDIR >>$LOG 2>&1; then
-        DIALOG --msgbox "${BOLD}${RED}WARNING:${RESET} could not download the Broadcom Wi-Fi firmware.\n
+    # The disc installs without a network; the firmware is only on a disc that
+    # carries the b43-firmware package (then the rootfs copy already has it).
+    DIALOG --msgbox "${BOLD}${RED}WARNING:${RESET} this disc has no Broadcom b43 Wi-Fi firmware.\n
 Connect to Ethernet and run b43-firmware-install after the first boot." ${MSGBOXSIZE}
-    fi
 }
 
 # Mac Pro 6,1: DMI string, or (when DMI is useless) Apple SMC plus a Xeon E5 v2.
@@ -1740,7 +1565,8 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
     rm -f $TARGETDIR/etc/sudoers.d/99-void-live
     sed -i "s,GETTY_ARGS=\"--noclear -a $USERNAME\",GETTY_ARGS=\"--noclear\",g" $TARGETDIR/etc/sv/agetty-tty1/conf
     # The live disc starts X from this hook for the live user, with a session
-    # file that opens the installer; the installed system logs in through slim.
+    # file that opens the installer (the headless disc prints the addresses
+    # instead); the installed system logs in through slim or on the console.
     rm -f $TARGETDIR/etc/profile.d/zz-live-x.sh $TARGETDIR/etc/X11/xinit/xinitrc.live
     TITLE="Check $LOG for details ..."
     INFOBOX "Rebuilding initramfs for target ..." 4 60
@@ -1799,32 +1625,12 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
     # Copy /etc/skel files for root.
     cp $TARGETDIR/etc/skel/.[bix]* $TARGETDIR/root
 
-    NETWORK_DONE="$(get_option NETWORK)"
-    # network settings for target
-    if [ -n "$NETWORK_DONE" ]; then
-        local net="$(get_option NETWORK)"
-        set -- ${net}
-        local _dev="$1" _type="$2" _ip="$3" _gw="$4" _dns1="$5" _dns2="$6"
-        if [ -z "$_type" ]; then
-            # network type empty??!!!
-            :
-        elif [ "$_type" = "dhcp" ]; then
-            if $(echo $_dev|egrep -q "^wl.*" 2>/dev/null); then
-                cp /etc/wpa_supplicant/wpa_supplicant.conf $TARGETDIR/etc/wpa_supplicant
-                enable_service wpa_supplicant
-            fi
-            enable_service dhcpcd
-        elif [ -n "$_dev" -a "$_type" = "static" ]; then
-            # static IP through dhcpcd.
-            mv $TARGETDIR/etc/dhcpcd.conf $TARGETDIR/etc/dhcpcd.conf.orig
-            echo "# Static IP configuration set by the wignix-installer for $_dev." \
-                >$TARGETDIR/etc/dhcpcd.conf
-            echo "interface $_dev" >>$TARGETDIR/etc/dhcpcd.conf
-            echo "static ip_address=$_ip" >>$TARGETDIR/etc/dhcpcd.conf
-            echo "static routers=$_gw" >>$TARGETDIR/etc/dhcpcd.conf
-            echo "static domain_name_servers=$_dns1 $_dns2" >>$TARGETDIR/etc/dhcpcd.conf
-            enable_service dhcpcd
-        fi
+    # Networking on the installed system: dhcpcd on every interface, and the
+    # Wi-Fi networks set up on the live desktop carried over with wpa_supplicant.
+    enable_service dhcpcd
+    if ls /sys/class/net/wl* >/dev/null 2>&1 && [ -s /etc/wpa_supplicant/wpa_supplicant.conf ]; then
+        cp /etc/wpa_supplicant/wpa_supplicant.conf $TARGETDIR/etc/wpa_supplicant
+        enable_service wpa_supplicant
     fi
 
     # zram swap is on by default on this fork; the services menu can still turn it off.
@@ -1835,8 +1641,14 @@ Root partition not empty! Aborting..." ${MSGBOXSIZE}
     if [ -d $TARGETDIR/etc/sv/tlp ] && grep -qs '^POWER_SUPPLY_PRESENT=1' /sys/class/power_supply/BAT[01]/uevent; then
         enable_service tlp
     fi
-    # Graphical login on the installed system; the live disc runs the console installer.
-    if [ -d $TARGETDIR/etc/sv/slim ]; then
+    # The headless disc installs a server: no display manager, sshd enabled
+    # (the firewall rules it copies already pass port 22), and the disc's
+    # password-login drop-in and marker left behind. The desktop disc installs
+    # the graphical login.
+    if [ -f /etc/wignix-headless ]; then
+        enable_service sshd
+        rm -f $TARGETDIR/etc/wignix-headless $TARGETDIR/etc/ssh/sshd_config.d/10-wignix-live.conf
+    elif [ -d $TARGETDIR/etc/sv/slim ]; then
         enable_service slim
     fi
     # cron runs the daily AIDE report written by init_aide.
@@ -1896,12 +1708,11 @@ Do you want to reboot the system?" ${YESNOSIZE}
 
 # One step after another, each with Next and Back; a step is left only once
 # it is complete. Back on the first step offers to abort.
-STEPS=(Keyboard Network Hostname Locale Timezone RootPassword UserAccount BootLoader Partition Filesystems Encryption Install)
+STEPS=(Keyboard Hostname Locale Timezone RootPassword UserAccount BootLoader Partition Filesystems Encryption Install)
 
 step_done() {
     case "$1" in
         Keyboard) [ -n "$KEYBOARD_DONE" ] ;;
-        Network) [ -n "$NETWORK_DONE" ] ;;
         Hostname) [ -n "$HOSTNAME_DONE" ] ;;
         Locale) [ -n "$LOCALE_DONE" ] ;;
         Timezone) [ -n "$TIMEZONE_DONE" ] ;;
@@ -1932,7 +1743,6 @@ step_label() {
 step_clear() {
     case "$1" in
         Keyboard) KEYBOARD_DONE= ;;
-        Network) NETWORK_DONE= ;;
         Hostname) HOSTNAME_DONE= ;;
         Locale) LOCALE_DONE= ;;
         Timezone) TIMEZONE_DONE= ;;
@@ -1948,7 +1758,6 @@ step_clear() {
 run_step() {
     case "$1" in
         Keyboard) menu_keymap ;;
-        Network) menu_network ;;
         Hostname) menu_hostname ;;
         Locale) menu_locale ;;
         Timezone) menu_timezone ;;
@@ -1983,11 +1792,6 @@ wizard() {
             continue
         fi
         case "$step" in
-            Network)
-                # The disc installs from itself; the link is only a convenience.
-                DIALOG --yes-label "Continue" --no-label "Back" --yesno "No working network was set up.\n
-Continue the installation without a network?" 8 60 && { i=$((i + 1)); continue; }
-                ;;
             Install)
                 # The checks in Install name what is missing; back to the file systems.
                 for i in "${!STEPS[@]}"; do [ "${STEPS[$i]}" = Filesystems ] && break; done

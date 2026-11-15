@@ -1,7 +1,7 @@
 # Template file for 'wignix-installer'
 pkgname=wignix-installer
 version=1
-revision=19
+revision=25
 archs="x86_64_core2 x86_64_sandy"
 depends="dialog cryptsetup coreutils util-linux e2fsprogs dosfstools xfsprogs xbps"
 short_desc="Menu-driven installer for this repository"
