@@ -1,7 +1,7 @@
 # Template file for 'macpro2013-modifications'
 pkgname=macpro2013-modifications
 version=1
-revision=4
+revision=9
 # grub: INSTALL edits /etc/default/grub, so it must already be there.
 depends="broadcom-wl mesa-dri mesa-vaapi mesa-vulkan-radeon vulkan-loader
  linux-firmware-amd grub msr-tools"
@@ -16,6 +16,7 @@ do_install() {
 	vinstall ${FILESDIR}/10-macpro2013-cpu.sh 644 etc/runit/core-services
 	vinstall ${FILESDIR}/20-gpu.conf 644 usr/share/X11/xorg.conf.d
 	vinstall ${FILESDIR}/mpv.conf 644 etc/mpv
+	vinstall ${FILESDIR}/helium-flags.conf 644 etc/helium/flags.d macpro2013.conf
 	vinstall ${FILESDIR}/macpro2013.sysctl 644 usr/lib/sysctl.d 90-macpro2013.conf
 	vbin ${FILESDIR}/pro-fan-ctl.sh pro-fan-ctl
 	vsv pro-fan-ctl
