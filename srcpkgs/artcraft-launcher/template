@@ -2,7 +2,7 @@
 # ArtCraft suite (storytold). Fonts from craft-fonts are embedded at build time
 # (CRAFT_FONTS_DIR); the pinned egui/winit/craft-libs forks come from Cargo.lock.
 pkgname=artcraft-launcher
-version=0.18.0
+version=0.19.2
 revision=1
 _app_id=ai.storyteller.artcraft-launcher
 build_style=cargo
@@ -16,7 +16,7 @@ maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT, Apache-2.0"
 homepage="https://getartcraft.com/"
 distfiles="https://github.com/storytold/craft-launcher/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz"
-checksum=be159616efbc750a7430e7ce95a731ee8ee5dda3cebbeaeaeda15df2bc40a646
+checksum=8eba378121d0f8805a113995fd915a95f9a7f58dfd71a74236c4df869e1cd919
 nocross=yes
 
 # Full-strength release build for the Sandy Bridge baseline: the arch profile

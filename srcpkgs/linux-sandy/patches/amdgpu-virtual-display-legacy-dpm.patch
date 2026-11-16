@@ -1,0 +1,18 @@
+With amdgpu.virtual_display the vkms block replaces the DCE block and
+leaves adev->mode_info.funcs unset, while the legacy SI power path still
+calls its bandwidth_update hook whenever there is a CRTC: a NULL pointer
+dereference in amdgpu_dpm_enable_uvd at probe, no DRM device, no X. The
+virtual display has no watermarks to program; skip the call when there is
+no function table.
+
+--- a/drivers/gpu/drm/amd/pm/amdgpu_dpm.c
++++ b/drivers/gpu/drm/amd/pm/amdgpu_dpm.c
+@@ -576,7 +576,7 @@
+ 	if (!pp_funcs->pm_compute_clocks)
+ 		return;
+ 
+-	if (adev->mode_info.num_crtc)
++	if (adev->mode_info.num_crtc && adev->mode_info.funcs)
+ 		amdgpu_display_bandwidth_update(adev);
+ 
+ 	for (i = 0; i < AMDGPU_MAX_RINGS; i++) {

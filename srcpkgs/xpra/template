@@ -1,7 +1,7 @@
 # Template file for 'xpra'
 pkgname=xpra
 version=6.4.4
-revision=1
+revision=2
 build_style=python3-module
 make_build_args="--without-cuda_kernels --without-cuda_rebuild
  $(vopt_if docs "--with-docs")"
@@ -31,7 +31,8 @@ build_options="docs"
 desc_option_docs="Enable documentation"
 
 case "$XBPS_MACHINE" in
-	x86_64*|i686*|ppc64le*|ppc64) build_options_default="docs" ;;
+	# No manual pages: they need pandoc, which pulls in a from-source GHC.
+	x86_64*|i686*|ppc64le*|ppc64) build_options_default="" ;;
 esac
 
 post_install() {

@@ -2,9 +2,9 @@
 # ArtCraft suite (storytold). Fonts from craft-fonts are embedded at build time
 # (CRAFT_FONTS_DIR); the pinned egui/winit/craft-libs forks come from Cargo.lock.
 pkgname=gridcraft
-version=0.18.0
+version=0.19.1
 revision=1
-_fonts_commit=aced4137c022f1f587624d48e81ec77e1914a9cc
+_fonts_commit=c1db6d1a8ed772191241c3d185e2104be84d8691
 _app_id=ai.storyteller.gridcraft
 build_wrksrc="gridcraft-${version}"
 build_style=cargo
@@ -19,8 +19,8 @@ license="MIT, Apache-2.0"
 homepage="https://getartcraft.com/apps/gridcraft"
 distfiles="https://github.com/storytold/gridcraft/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz
  https://github.com/storytold/craft-fonts/archive/${_fonts_commit}.tar.gz>craft-fonts-${_fonts_commit}.tar.gz"
-checksum="f705a50d96be1dcf6101fb0973b384fe40de5eff06981017136521d7ca1888a3
- fd0a918e08537816453dc5e37962c14a1b2068d89b2c966b34f877901fd08f84"
+checksum="4adb7b981de97f31c61e5be67ac7b2bcd84e2559647b5c8c39561bbcce199c5e
+ f1b03166ebf06e3ff0adcbdd53d343bee9e560423eb17ac1273fab9bff92eef9"
 nocross=yes
 
 # Full-strength release build for the Sandy Bridge baseline: the arch profile

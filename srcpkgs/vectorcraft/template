@@ -2,9 +2,9 @@
 # ArtCraft suite (storytold). Fonts from craft-fonts are embedded at build time
 # (CRAFT_FONTS_DIR); the pinned egui/winit/craft-libs forks come from Cargo.lock.
 pkgname=vectorcraft
-version=0.23.0
+version=0.24.1
 revision=1
-_fonts_commit=aced4137c022f1f587624d48e81ec77e1914a9cc
+_fonts_commit=c1db6d1a8ed772191241c3d185e2104be84d8691
 _app_id=ai.storyteller.vectorcraft
 build_wrksrc="vectorcraft-${version}"
 build_style=cargo
@@ -19,8 +19,8 @@ license="MIT, Apache-2.0"
 homepage="https://getartcraft.com/apps/vectorcraft"
 distfiles="https://github.com/storytold/vectorcraft/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz
  https://github.com/storytold/craft-fonts/archive/${_fonts_commit}.tar.gz>craft-fonts-${_fonts_commit}.tar.gz"
-checksum="2f895f0a133de4bf9ab5dbdd7f7ad77fa7c9f3c0c2d3f6a60c98cf00e0ea223e
- fd0a918e08537816453dc5e37962c14a1b2068d89b2c966b34f877901fd08f84"
+checksum="529bbf6a3ee7349fef75c4d04a5db2dca78b6116d2fa42cf1caa5d95677f1292
+ f1b03166ebf06e3ff0adcbdd53d343bee9e560423eb17ac1273fab9bff92eef9"
 nocross=yes
 
 # Full-strength release build for the Sandy Bridge baseline: the arch profile

@@ -2,9 +2,9 @@
 # ArtCraft suite (storytold). Fonts from craft-fonts are embedded at build time
 # (CRAFT_FONTS_DIR); the pinned egui/winit/craft-libs forks come from Cargo.lock.
 pkgname=lightcraft
-version=0.20.0
+version=0.21.1
 revision=1
-_fonts_commit=aced4137c022f1f587624d48e81ec77e1914a9cc
+_fonts_commit=c1db6d1a8ed772191241c3d185e2104be84d8691
 _app_id=ai.storyteller.lightcraft
 build_wrksrc="lightcraft-${version}"
 build_style=cargo
@@ -19,8 +19,8 @@ license="MIT, Apache-2.0"
 homepage="https://getartcraft.com/apps/lightcraft"
 distfiles="https://github.com/storytold/lightcraft/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz
  https://github.com/storytold/craft-fonts/archive/${_fonts_commit}.tar.gz>craft-fonts-${_fonts_commit}.tar.gz"
-checksum="a528687d7a3431e1a20018cb1c9f75222fbddaf72c703275c1acca79b0f87a2c
- fd0a918e08537816453dc5e37962c14a1b2068d89b2c966b34f877901fd08f84"
+checksum="d635ea3de98b299686511b5663f6bd978353e0f491dcdbfe4b6f34267366e5e1
+ f1b03166ebf06e3ff0adcbdd53d343bee9e560423eb17ac1273fab9bff92eef9"
 nocross=yes
 
 # Full-strength release build for the Sandy Bridge baseline: the arch profile

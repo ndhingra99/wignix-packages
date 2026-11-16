@@ -2,11 +2,11 @@
 # ArtCraft suite (storytold). Fonts from craft-fonts are embedded at build time
 # (CRAFT_FONTS_DIR); the pinned egui/winit/craft-libs forks come from Cargo.lock.
 pkgname=photocraft
-version=0.22.0
+version=0.23.1
 revision=1
-_fonts_commit=aced4137c022f1f587624d48e81ec77e1914a9cc
+_fonts_commit=c1db6d1a8ed772191241c3d185e2104be84d8691
 _app_id=ai.storyteller.photocraft
-build_wrksrc="${pkgname}-${version}"
+build_wrksrc="photocraft-${version}"
 build_style=cargo
 configure_args="-p photocraft -p photocraft-cli --features heif"
 hostmakedepends="pkg-config clang"
@@ -19,21 +19,20 @@ license="MIT, Apache-2.0"
 homepage="https://getartcraft.com/apps/photocraft"
 distfiles="https://github.com/storytold/photocraft/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz
  https://github.com/storytold/craft-fonts/archive/${_fonts_commit}.tar.gz>craft-fonts-${_fonts_commit}.tar.gz"
-checksum="6632913f47e6ddace490c63311b3d26c7cdad941c46deaa74ac3e7764d758810
- fd0a918e08537816453dc5e37962c14a1b2068d89b2c966b34f877901fd08f84"
+checksum="66786e5b1e88bff0a1f04ab5073be50faa7e65b3cdebcbd679e1837ff52a82c6
+ f1b03166ebf06e3ff0adcbdd53d343bee9e560423eb17ac1273fab9bff92eef9"
 nocross=yes
 
 # Full-strength release build for the Sandy Bridge baseline: the arch profile
 # already passes -C target-cpu=sandybridge; fat LTO and one codegen unit on top
-# of the workspace's thin-LTO profile. panic stays unwind (the app relies on it).
-export CRAFT_FONTS_REQUIRED=1
+# of the workspace's thin-LTO profile. panic stays unwind (the apps rely on it).
 export CARGO_PROFILE_RELEASE_LTO=fat
 export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 export CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+export CRAFT_FONTS_REQUIRED=1
 
 pre_build() {
 	export CRAFT_FONTS_DIR="${wrksrc}/craft-fonts-${_fonts_commit}"
-	export PHOTOCRAFT_BUILD_DATE="$(date -u +%Y-%m-%d)"
 }
 
 post_build() {
@@ -61,6 +60,10 @@ do_install() {
 	vlicense LICENSE-MIT
 	vlicense LICENSE-APACHE
 	vdoc README.md
-	vdoc ATTRIBUTION.md
-	vdoc NOTICE
+	local f
+	for f in NOTICE ATTRIBUTION.md LICENSES.toml; do
+		if [ -f $f ]; then
+			vdoc $f
+		fi
+	done
 }
