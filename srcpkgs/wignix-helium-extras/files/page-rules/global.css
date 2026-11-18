@@ -1,0 +1,26 @@
+/* Elements the page-rules scripts mark are taken out of the layout. */
+[data-wignix-hidden] {
+  display: none !important;
+}
+
+/* Sign in with Google, Apple or Facebook, on every site: Google Identity
+ * Services buttons and One Tap, Sign in with Apple, Facebook Login, and
+ * buttons or links labelled for any of the three. Buttons labelled only by
+ * their text are found by global.js. */
+iframe[src*="accounts.google.com/gsi/"],
+#credential_picker_container,
+#credential_picker_iframe,
+.g_id_signin,
+#g_id_onload,
+.nsm7Bb-HzV7m-LgbsSe,
+#appleid-signin,
+.appleid-signin,
+.fb-login-button,
+[data-testid="sign-in-with-google"],
+[data-testid="sign-in-with-apple"],
+[data-testid="sign-in-with-facebook"],
+:is(button, a, [role="button"])[aria-label*="with Google" i],
+:is(button, a, [role="button"])[aria-label*="with Apple" i],
+:is(button, a, [role="button"])[aria-label*="with Facebook" i] {
+  display: none !important;
+}

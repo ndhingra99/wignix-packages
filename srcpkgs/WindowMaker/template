@@ -1,7 +1,7 @@
 # Template file for 'WindowMaker'
 pkgname=WindowMaker
 version=0.96.0
-revision=37
+revision=41
 patch_args="-Np1"
 build_style=gnu-configure
 configure_args="--enable-xinerama --localedir=/usr/share/locale
@@ -134,10 +134,12 @@ post_install() {
 	# their default icon positions) that new and maximized windows keep off, no
 	# workspace switching while dragging,
 	# Super+d run dialog, Super+N / Super+Shift+N workspaces, tiled IRIX
-	# background. Everything else stays upstream.
+	# background. Print belongs to the root menu's Screenshot entry
+	# (wignix-screenshot), so Window Maker's own full-screen capture is
+	# unbound. Everything else stays upstream.
 	_wm=${DESTDIR}/etc/WindowMaker/WindowMaker
 	for _k in ModifierKey DisableDock DisableClip NoWindowOverIcons DontLinkWorkspaces WorkspaceBack \
-		RunKey CloseKey Workspace{1..10}Key MoveToWorkspace{1..10}Key \
+		RunKey CloseKey ScreenCaptureKey Workspace{1..10}Key MoveToWorkspace{1..10}Key \
 		WindowTitleFont MenuTitleFont MenuTextFont IconTitleFont ClipTitleFont LargeDisplayFont; do
 		sed -i "/^\s*${_k} = /d" ${_wm}
 	done
@@ -157,6 +159,7 @@ post_install() {
 		WorkspaceBack = (tpixmap, "/usr/share/WindowMaker/Backgrounds/IRIX/Scatter Classic.png", black);
 		RunKey = "Mod4+d";
 		CloseKey = "Mod4+Shift+q";
+		ScreenCaptureKey = None;
 		Workspace1Key = "Mod4+1";
 		Workspace2Key = "Mod4+2";
 		Workspace3Key = "Mod4+3";

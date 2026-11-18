@@ -1,0 +1,33 @@
+/* coinbase.com */
+
+/* The cookie notice along the top. */
+#cookie-banner,
+/* The promotion banner along the top ("Earn up to $2,000 ..."). */
+[class*="TreatmentBanner__"],
+:has(> [class*="TreatmentBanner__Message"]) {
+  display: none !important;
+}
+
+/* No animation on buttons, including their loading state, and none on the
+ * loading placeholders (fallbackCss-*) that stand in for content. */
+.cds-Button,
+.cds-Button *,
+.cds-Button::before,
+.cds-Button::after,
+.cds-Interactable,
+.cds-Interactable *,
+.cds-Interactable::before,
+.cds-Interactable::after,
+[class*="fallbackCss-"],
+[class*="fallbackCss-"] *,
+[class*="fallbackCss-"]::before,
+[class*="fallbackCss-"]::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* The announcement carousel ("Auto convert USD to USDC" and the like). */
+[data-testid="announcement-cards-section"],
+:has(> [data-testid="announcement-cards-section"]) {
+  display: none !important;
+}

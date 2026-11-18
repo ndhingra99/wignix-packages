@@ -1,0 +1,14 @@
+/* x.com */
+
+/* The "new posts" pill that pulls the timeline back to the top. */
+button[aria-label^="New posts are available"],
+/* The floating Grok and Chat drawers. */
+[data-testid="GrokDrawerHeader"],
+[data-testid="chat-drawer-main"],
+/* Who to follow / You might like in the sidebar, with its card. */
+aside[aria-label="Who to follow"],
+aside[aria-label="You might like"],
+:has(> div > aside[aria-label="Who to follow"]),
+:has(> div > aside[aria-label="You might like"]) {
+  display: none !important;
+}

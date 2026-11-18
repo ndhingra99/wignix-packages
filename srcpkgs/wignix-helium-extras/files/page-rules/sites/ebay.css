@@ -1,0 +1,20 @@
+/* ebay.com */
+
+/* Promotion banners on the home page ("Snap, review and list", seller
+ * events) and any section eBay marks with ad tracking. */
+[class*="evo-banner-color-module"],
+[class*="evo_banner_color_module"],
+section[ads-tracking-metadata],
+/* eBay Live: the hero stream block, the carousels and the live-stream
+ * cards mixed into feeds. */
+.dp-hero-live-event-module,
+#dp-live-events-carousel,
+.dp-live-events-carousel,
+li:has(> article.dp-live-event-card),
+article.dp-live-event-card,
+/* The endless feeds ("more to explore") that load more as the page scrolls.
+ * Hidden, their load trigger is never reached, so nothing more loads. */
+.dp-filtered-feed-module,
+[loadmore] {
+  display: none !important;
+}

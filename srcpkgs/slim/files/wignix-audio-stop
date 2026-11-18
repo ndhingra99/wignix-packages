@@ -1,0 +1,17 @@
+#!/bin/sh
+# wignix-audio-stop USER: ends USER's PipeWire, WirePlumber, pipewire-pulse
+# and PulseAudio. slim runs it as root when a session starts and when it
+# ends, so every login starts its own audio daemons on a free sound card.
+# The session's processes are not in a process group slim signals at
+# logout, so nothing else stops them.
+user=$1
+[ -n "$user" ] || exit 0
+names='pipewire|pipewire-pulse|wireplumber|pulseaudio'
+pkill -TERM -u "$user" -x "$names" 2>/dev/null || exit 0
+i=0
+while [ $i -lt 20 ] && pgrep -u "$user" -x "$names" >/dev/null; do
+	sleep 0.1
+	i=$((i + 1))
+done
+pkill -KILL -u "$user" -x "$names" 2>/dev/null
+exit 0

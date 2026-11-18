@@ -1,17 +1,25 @@
 # Template file for 'snes9x-gtk'
 pkgname=snes9x-gtk
-version=1.60
-revision=2
-build_wrksrc="gtk"
-build_style=meson
-hostmakedepends="gettext glib-devel pkg-config "
-makedepends="minizip-devel gtk+3-devel SDL2-devel xorg-server-devel"
-short_desc="SNES Emulator"
-maintainer="Hinterwaeldlers <mguethle@xunit.de>"
-license="LGPL-2.1-or-later"
+version=1.63
+revision=1
+build_wrksrc=gtk
+build_style=cmake
+# The Vulkan output and its .slangp shaders need glslang and SPIRV-Cross,
+# which the archive leaves empty (git submodules); OpenGL and XVideo output
+# stay. fmt, glad, imgui and stb are vendored in the tree.
+configure_args="-DUSE_SLANG=OFF"
+hostmakedepends="pkg-config gettext glib-devel"
+makedepends="gtkmm-devel SDL2-devel libXrandr-devel libXv-devel libpng-devel
+ minizip-devel pulseaudio-devel portaudio-devel alsa-lib-devel wayland-devel"
+short_desc="SNES emulator, GTK frontend"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="custom:Snes9x"
 homepage="http://www.snes9x.com/"
-distfiles="https://github.com/snes9xgit/snes9x/archive/$version.tar.gz"
-checksum=861c8c0ab1d302d9df51e5ac4717a0069b33614a3f22bf3ab17ebf3405e58722
+changelog="https://raw.githubusercontent.com/snes9xgit/snes9x/master/docs/changes.txt"
+distfiles="https://github.com/snes9xgit/snes9x/archive/${version}.tar.gz"
+checksum=84560ce38a734ac8299645883d8e0c0423b7da2430bde5f88276bba1be6d5330
+repository=nonfree
 
-nocross="cannot run test program while cross compiling"
-
+post_install() {
+	vlicense ${wrksrc}/LICENSE
+}

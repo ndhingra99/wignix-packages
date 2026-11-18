@@ -1,11 +1,13 @@
 elogind registers the login session on slim's own process (the PAM caller),
 so a second login from the same slim is "already in a session" and gets no
-XDG_RUNTIME_DIR or XDG_SESSION_ID. Exit when the session ends instead of
-re-running the greeter; runit starts a fresh slim.
+XDG_RUNTIME_DIR or XDG_SESSION_ID. Exit when the session ends, and wherever
+slim would restart the X server and greeter in place (the X server dying
+first takes that path), instead of re-running the greeter; runit starts a
+fresh slim.
 
 --- a/app.cpp
 +++ b/app.cpp
-@@ -696,8 +696,11 @@
+@@ -699,7 +699,10 @@
  #ifndef XNEST_DEBUG
  	/* Re-activate log file */
  	OpenLog();
@@ -17,3 +19,15 @@ re-running the greeter; runit starts a fresh slim.
  #endif
  
  }
+@@ -811,8 +814,9 @@
+ 
+ 	StopServer();
+ 	RemoveLock();
+-	while (waitpid(-1, NULL, WNOHANG) > 0); /* Collects all dead childrens */
+-	Run();
++	/* WigNix: a fresh slim, hence a fresh elogind session, for the next
++	 * login. runit restarts us. */
++	exit(OK_EXIT);
+ }
+ 
+ void App::KillAllClients(Bool top) {

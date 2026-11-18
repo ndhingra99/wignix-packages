@@ -1,0 +1,76 @@
+{
+  "manifest_version": 3,
+  "name": "WigNix page rules",
+  "version": "1.0",
+  "description": "Hides third-party sign-in buttons everywhere and unwanted parts of listed sites.",
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "css": [
+        "global.css"
+      ],
+      "js": [
+        "hide.js",
+        "global.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    },
+    {
+      "matches": [
+        "*://coinbase.com/*",
+        "*://*.coinbase.com/*"
+      ],
+      "css": [
+        "sites/coinbase.css"
+      ],
+      "js": [
+        "sites/coinbase.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "*://x.com/*",
+        "*://*.x.com/*",
+        "*://twitter.com/*",
+        "*://*.twitter.com/*"
+      ],
+      "css": [
+        "sites/x.css"
+      ],
+      "js": [
+        "sites/x.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "*://x.com/*",
+        "*://*.x.com/*",
+        "*://twitter.com/*",
+        "*://*.twitter.com/*"
+      ],
+      "js": [
+        "sites/x-media.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://ebay.com/*",
+        "*://*.ebay.com/*"
+      ],
+      "css": [
+        "sites/ebay.css"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ]
+}

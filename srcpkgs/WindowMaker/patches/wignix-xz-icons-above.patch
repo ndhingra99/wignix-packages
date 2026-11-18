@@ -1,0 +1,19 @@
+Application icons and dockapps are created at the dock stacking level, above
+every normal and kept-on-top window and below menus and fullscreen windows.
+WindowMaker-WW ww-build 755437bf.
+
+diff --git a/src/wconfig.h.in b/src/wconfig.h.in
+index 2c4900e9..e0eab24c 100644
+--- a/src/wconfig.h.in
++++ b/src/wconfig.h.in
+@@ -195,7 +195,9 @@
+ #define WIN_RESISTANCE(x)	(((x)*20)/30)
+ 
+ /* Window level where icons reside */
+-#define NORMAL_ICON_LEVEL WMNormalLevel
++/* Application icons and dockapps sit above every normal and kept-on-top
++ * window; menus and fullscreen windows still cover them. */
++#define NORMAL_ICON_LEVEL WMDockLevel
+ 
+ /* do not divide main menu and submenu in different tiers,
+  * opposed to OpenStep */

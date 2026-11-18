@@ -1,0 +1,257 @@
+Every move, resize, client request and usable-area change keeps the whole
+window frame inside the usable area of one head: clear of the menu bar's
+strut and the icon row, never partly off the screen. A window too large is
+shrunk to fit. Fullscreen windows and panels are left alone. Replaces the
+placement-only fitInsideUsableArea() from fit-usable-area.patch.
+
+diff --git a/src/moveres.c b/src/moveres.c
+index 24a1bb70..38a5dbbe 100644
+--- a/src/moveres.c
++++ b/src/moveres.c
+@@ -1159,6 +1159,11 @@ updateWindowPosition(WWindow * wwin, MoveData * data, Bool doResistance,
+ 	     || (dy < 0 && data->calcY - data->realY < 0)) && !vresist)
+ 		newY = data->calcY;
+ 
++	/* WigNix: the window stops at the edges of the usable area of the head
++	 * under the pointer; it follows again once the pointer comes back. */
++	if (!scr->selected_windows)
++		wWindowKeepInside(wwin, wGetHeadForPointerLocation(scr), &newX, &newY, NULL, NULL);
++
+ 	if (data->realX != newX || data->realY != newY) {
+ 
+ 		if (wPreferences.move_display == WDIS_NEW && !scr->selected_windows) {
+@@ -2092,6 +2097,7 @@ void wMouseResizeWindow(WWindow * wwin, XEvent * ev)
+ 	int head = ((wPreferences.auto_arrange_icons && wXineramaHeads(scr) > 1)
+ 		    ? wGetHeadForWindow(wwin)
+ 		    : scr->xine_info.primary_head);
++	int keep_head = wGetHeadForWindow(wwin);
+ 	int opaqueResize = wPreferences.opaque_resize;
+ 
+ 	if (!IS_RESIZABLE(wwin))
+@@ -2171,6 +2177,33 @@ void wMouseResizeWindow(WWindow * wwin, XEvent * ev)
+ 					fy = ry2 - fh + 1;
+ 				else if (res & DOWN)
+ 					fy = ry1;
++
++				/* WigNix: a dragged edge stops at the usable area of the
++				 * window's head; the opposite edge stays where it is. */
++				{
++					WArea area = wGetUsableAreaForHead(scr, keep_head, NULL, True);
++					int border = HAS_BORDER(wwin) ? 2 * scr->frame_border_width : 0;
++					int cw = fw, ch = fh;
++
++					if ((res & LEFT) && fx < area.x1)
++						cw = rx2 + 1 - area.x1;
++					else if ((res & RIGHT) && fx + fw + border > area.x2)
++						cw = area.x2 - border - fx;
++					if ((res & UP) && fy < area.y1)
++						ch = ry2 + 1 - area.y1;
++					else if ((res & DOWN) && fy + fh + border > area.y2)
++						ch = area.y2 - border - fy;
++					if (cw != fw || ch != fh) {
++						fw = cw;
++						fh = ch - vert_border;
++						wWindowConstrainSize(wwin, (unsigned int *)&fw, (unsigned int *)&fh);
++						fh += vert_border;
++						if (res & LEFT)
++							fx = rx2 - fw + 1;
++						if (res & UP)
++							fy = ry2 - fh + 1;
++					}
++				}
+ 			} else if (abs(orig_x - event.xmotion.x_root) >= MOVE_THRESHOLD
+ 				   || abs(orig_y - event.xmotion.y_root) >= MOVE_THRESHOLD) {
+ 				int tx, ty;
+diff --git a/src/screen.c b/src/screen.c
+index daf24d7a..54048b21 100644
+--- a/src/screen.c
++++ b/src/screen.c
+@@ -913,6 +913,24 @@ void wScreenUpdateUsableArea(WScreen *scr)
+ 		}
+ 	}
+ 
++	/* WigNix: windows follow a smaller usable area (the menu bar's strut
++	 * arriving, a monitor going away), so none is left partly outside. */
++	{
++		WWindow *wwin;
++
++		for (wwin = scr->focused_window; wwin; wwin = wwin->prev) {
++			int x = wwin->frame_x, y = wwin->frame_y;
++			int w = wwin->client.width, h = wwin->client.height;
++
++			if (!wwin->frame)
++				continue;
++			wWindowKeepInside(wwin, -1, &x, &y, &w, &h);
++			if (x != wwin->frame_x || y != wwin->frame_y
++			    || w != (int)wwin->client.width || h != (int)wwin->client.height)
++				wWindowConfigure(wwin, x, y, w, h);
++		}
++	}
++
+ 	if (wPreferences.auto_arrange_icons)
+ 		wArrangeIcons(scr, True);
+ }
+diff --git a/src/window.c b/src/window.c
+index 8972fc66..709b612b 100644
+--- a/src/window.c
++++ b/src/window.c
+@@ -648,48 +648,59 @@ static int matchIdentifier(const void *item, const void *cdata)
+  *
+  *----------------------------------------------------------------
+  */
+-/* WigNix: a new window is shrunk and shifted until its whole frame, title
+- * bar to resize bar, lies inside the usable area of its head, so the menu
+- * bar's strut and the icon row stay clear and every control is reachable.
+- * Fullscreen windows are left alone. */
+-static void fitInsideUsableArea(WWindow *wwin, int *x, int *y, unsigned *width, unsigned *height)
++/* WigNix: the whole frame of a window, title bar to resize bar, always lies
++ * inside the usable area of one head: never partly off the screen, under the
++ * menu bar's strut or over the icon row. A window too large for the area is
++ * shrunk to fit. A shaded window keeps room for its unshaded height.
++ * Fullscreen windows and panels (the menu bar) are left alone.
++ * `head` is the head to keep the window on, or -1 for the head holding most
++ * of the requested frame. `width` and `height` are the client size and may
++ * be shrunk; with NULL the current size is kept (a plain move). */
++void wWindowKeepInside(WWindow *wwin, int head, int *x, int *y, int *width, int *height)
+ {
+ 	WScreen *scr = wwin->screen_ptr;
+-	int top = wwin->frame->top_width;
+-	int bottom = wwin->frame->bottom_width;
+-	int border = 2 * scr->frame_border_width;
+-	unsigned w = *width, h = *height;
++	int border = HAS_BORDER(wwin) ? 2 * scr->frame_border_width : 0;
++	int deco = wwin->frame->top_width + wwin->frame->bottom_width;
++	int w = width ? *width : (int)wwin->client.width;
++	int h = height ? *height : (int)wwin->client.height;
+ 	WMRect rect;
+ 	WArea area;
+ 	int avail;
+ 
+-	if (wwin->flags.fullscreen)
++	if (wwin->flags.fullscreen || wNETWMIsPanel(wwin))
+ 		return;
+ 
+-	rect.pos.x = *x;
+-	rect.pos.y = *y;
+-	rect.size.width = w + border;
+-	rect.size.height = h + top + bottom + border;
+-	area = wGetUsableAreaForHead(scr, wGetHeadForRect(scr, rect), NULL, True);
+-
+-	avail = area.x2 - area.x1 - border;
+-	if (avail > 0 && (int)w > avail)
+-		w = avail;
+-	avail = area.y2 - area.y1 - top - bottom - border;
+-	if (avail > 0 && (int)h > avail)
+-		h = avail;
+-	if (w != *width || h != *height) {
+-		wWindowConstrainSize(wwin, &w, &h);
+-		*width = w;
+-		*height = h;
+-	}
+-
+-	if (*x + (int)w + border > area.x2)
++	if (head < 0) {
++		rect.pos.x = *x;
++		rect.pos.y = *y;
++		rect.size.width = w + border;
++		rect.size.height = h + deco + border;
++		head = wGetHeadForRect(scr, rect);
++	}
++	area = wGetUsableAreaForHead(scr, head, NULL, True);
++
++	if (width && height) {
++		unsigned int uw = w, uh = h;
++
++		avail = area.x2 - area.x1 - border;
++		if (avail > 0 && w > avail)
++			uw = avail;
++		avail = area.y2 - area.y1 - deco - border;
++		if (avail > 0 && h > avail)
++			uh = avail;
++		if ((int)uw != w || (int)uh != h) {
++			wWindowConstrainSize(wwin, &uw, &uh);
++			*width = w = uw;
++			*height = h = uh;
++		}
++	}
++
++	if (*x + w + border > area.x2)
+ 		*x = area.x2 - w - border;
+ 	if (*x < area.x1)
+ 		*x = area.x1;
+-	if (*y + top + (int)h + bottom + border > area.y2)
+-		*y = area.y2 - top - h - bottom - border;
++	if (*y + h + deco + border > area.y2)
++		*y = area.y2 - h - deco - border;
+ 	if (*y < area.y1)
+ 		*y = area.y1;
+ }
+@@ -1264,8 +1275,6 @@ WWindow *wManageWindow(WScreen *scr, Window window)
+ 			y -= wwin->frame->top_width + wwin->frame->bottom_width;
+ 	}
+ 
+-	fitInsideUsableArea(wwin, &x, &y, &width, &height);
+-
+ 	/*
+ 	 * wWindowConfigure() will init the client window's size
+ 	 * (wwin->client.{width,height}) and all other geometry
+@@ -2195,6 +2204,8 @@ void wWindowConfigure(WWindow *wwin, int req_x, int req_y, int req_width, int re
+ 	int synth_notify = False;
+ 	int resize;
+ 
++	wWindowKeepInside(wwin, -1, &req_x, &req_y, &req_width, &req_height);
++
+ 	resize = (req_width != wwin->client.width || req_height != wwin->client.height);
+ 
+ 	if (WFLAGP(wwin, dont_move_off))
+@@ -2281,6 +2292,8 @@ void wWindowMove(WWindow *wwin, int req_x, int req_y)
+ 		wScreenBringInside(wwin->screen_ptr, &req_x, &req_y,
+ 				   wwin->frame->core->width, wwin->frame->core->height);
+ 
++	wWindowKeepInside(wwin, -1, &req_x, &req_y, NULL, NULL);
++
+ 	wwin->client.x = req_x;
+ 	wwin->client.y = req_y + wwin->frame->top_width;
+ 	if (HAS_BORDER(wwin)) {
+diff --git a/src/window.h b/src/window.h
+index 1e678f7b..b1943fd1 100644
+--- a/src/window.h
++++ b/src/window.h
+@@ -357,6 +357,8 @@ void wWindowConfigure(WWindow *wwin, int req_x, int req_y,
+ 
+ void wWindowMove(WWindow *wwin, int req_x, int req_y);
+ 
++void wWindowKeepInside(WWindow *wwin, int head, int *x, int *y, int *width, int *height);
++
+ void wWindowSynthConfigureNotify(WWindow *wwin);
+ 
+ WWindow *wWindowFor(Window window);
+diff --git a/src/wmspec.c b/src/wmspec.c
+index 7cc91988..3f5c5fe4 100644
+--- a/src/wmspec.c
++++ b/src/wmspec.c
+@@ -826,6 +826,12 @@ void wNETWMUpdateWorkarea(WScreen *scr)
+ 	}
+ }
+ 
++/* WigNix: panels (the menu bar) and desktop windows place themselves. */
++Bool wNETWMIsPanel(WWindow *wwin)
++{
++	return wwin->type == net_wm_window_type_dock || wwin->type == net_wm_window_type_desktop;
++}
++
+ Bool wNETWMGetUsableArea(WScreen *scr, int head, WArea *area)
+ {
+ 	WReservedArea *cur;
+diff --git a/src/wmspec.h b/src/wmspec.h
+index 6e171145..11ccbbcb 100644
+--- a/src/wmspec.h
++++ b/src/wmspec.h
+@@ -32,6 +32,7 @@ void wNETWMInitStuff(WScreen *scr);
+ void wNETWMCleanup(WScreen *scr);
+ void wNETWMUpdateWorkarea(WScreen *scr);
+ Bool wNETWMGetUsableArea(WScreen *scr, int head, WArea *area);
++Bool wNETWMIsPanel(WWindow *wwin);
+ void wNETWMCheckInitialClientState(WWindow *wwin);
+ void wNETWMCheckInitialFrameState(WWindow *wwin);
+ Bool wNETWMProcessClientMessage(XClientMessageEvent *event);

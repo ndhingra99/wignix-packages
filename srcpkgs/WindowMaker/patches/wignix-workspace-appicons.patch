@@ -1,0 +1,292 @@
+Every application with a window in the current workspace has an icon in the
+bottom row beside the dockapps. There are no miniwindows: a window
+miniaturizes into its application's icon, and a click on the icon brings
+the miniaturized windows back one at a time, oldest first, or focuses the
+application's last used window when none is miniaturized. Windows with no
+group or client leader lead themselves, so they always have an icon.
+
+diff --git a/src/actions.c b/src/actions.c
+index c2d5f76d..dd749d1b 100644
+--- a/src/actions.c
++++ b/src/actions.c
+@@ -1362,9 +1362,39 @@ static WWindow *recursiveTransientFor(WWindow *wwin)
+ 	return wwin;
+ }
+ 
++/* WigNix: stamps WWindow.iconify_order, so the oldest is restored first. */
++static unsigned long iconify_counter;
++
++/* WigNix: the application icon in the bottom row that a window miniaturizes
++ * into, or NULL when its application has none. */
++WAppIcon *wWindowRowIcon(WWindow *wwin)
++{
++	WApplication *wapp = wApplicationOf(wwin->main_window);
++
++	if (!wapp || !wapp->app_icon || wapp->app_icon->docked
++	    || WFLAGP(wapp->main_window_desc, no_appicon))
++		return NULL;
++	return wapp->app_icon;
++}
++
+ #ifdef USE_ANIMATIONS
+ static int getAnimationGeometry(WWindow *wwin, int *ix, int *iy, int *iw, int *ih)
+ {
++	/* WigNix: the window shrinks into, and grows back out of, its
++	 * application's icon in the row. */
++	if (wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon) {
++		WAppIcon *aicon = wWindowRowIcon(wwin);
++
++		if (wwin->screen_ptr->flags.startup || wPreferences.no_animations
++		    || wwin->flags.skip_next_animation || !aicon)
++			return 0;
++		*ix = aicon->x_pos;
++		*iy = aicon->y_pos;
++		*iw = aicon->icon->core->width;
++		*ih = aicon->icon->core->height;
++		return 1;
++	}
++
+ 	if (wwin->screen_ptr->flags.startup || wPreferences.no_animations
+ 		|| wwin->flags.skip_next_animation || wwin->icon == NULL)
+ 		return 0;
+@@ -1409,6 +1439,11 @@ void wIconifyWindow(WWindow *wwin)
+ 			return;
+ 	}
+ 
++	/* WigNix: with no application icon to go into, the window would be
++	 * out of reach, so it stays. */
++	if (wPreferences.disable_miniwindows && !wwin->flags.net_handle_icon && !wWindowRowIcon(wwin))
++		return;
++
+ 	present = wwin->frame->workspace == wwin->screen_ptr->current_workspace;
+ 
+ 	/* if the window is in another workspace, simplify process */
+@@ -1472,6 +1507,7 @@ void wIconifyWindow(WWindow *wwin)
+ 
+ 	wwin->flags.miniaturized = 1;
+ 	wwin->flags.mapped = 0;
++	wwin->iconify_order = ++iconify_counter;
+ 
+ 	/* unmap transients */
+ 	unmapTransientsFor(wwin);
+@@ -2042,6 +2078,22 @@ void wRefreshDesktop(WScreen *scr)
+ 	XFlush(dpy);
+ }
+ 
++/* WigNix: an application's icon is in the row on the workspaces where the
++ * application has a window, miniaturized or not; a dockapp's is everywhere.
++ * Windows that want no icon (panels such as the menu bar) do not count. */
++static Bool rowIconHere(WScreen *scr, WAppIcon *ai)
++{
++	WWindow *w;
++
++	if (ai->icon->icon_win != None)
++		return True;
++	for (w = scr->focused_window; w; w = w->prev)
++		if (w->main_window == ai->main_window && w->frame && !WFLAGP(w, no_appicon)
++		    && (w->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(w)))
++			return True;
++	return False;
++}
++
+ /* WigNix: lays out the bottom row. With `pending` set, nothing moves: the
+  * slot that window would get once miniaturized is returned instead. */
+ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px, int *py)
+@@ -2125,10 +2177,11 @@ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px,
+ 	? vars[head].yo + vars[head].ys*(vars[head].pi*isize) \
+ 	: vars[head].yo + vars[head].ys*(vars[head].si*isize))
+ 
+-	/* WigNix: dockapps and miniaturized windows share one row centred along
+-	 * the bottom of each head, with no gaps. Dockapps keep the window size
+-	 * they were born with; the miniwindows shrink when the row would overrun
+-	 * the head. */
++	/* WigNix: dockapps and the icons of the applications in this workspace
++	 * share one row centred along the bottom of each head, with no gaps.
++	 * Dockapps keep the window size they were born with; application icons
++	 * shrink when the row would overrun the head. Icons of applications with
++	 * no window here are unmapped. */
+ 	{
+ 		int fixed[heads], count[heads], size[heads], xpos[heads];
+ 		WAppIcon *ai, *oldest;
+@@ -2144,7 +2197,7 @@ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px,
+ 		while (oldest && oldest->next)
+ 			oldest = oldest->next;
+ 		for (ai = oldest; ai; ai = ai->prev) {
+-			if (ai->docked)
++			if (ai->docked || !rowIconHere(scr, ai))
+ 				continue;
+ 			head = ai->icon->owner ? wGetHeadForWindow(ai->icon->owner) : 0;
+ 			if (ai->icon->icon_win != None)
+@@ -2174,6 +2227,11 @@ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px,
+ 		for (ai = oldest; ai; ai = ai->prev) {
+ 			if (ai->docked)
+ 				continue;
++			if (!rowIconHere(scr, ai)) {
++				if (!pending)
++					XUnmapWindow(dpy, ai->icon->core->window);
++				continue;
++			}
+ 			head = ai->icon->owner ? wGetHeadForWindow(ai->icon->owner) : 0;
+ 			w = (ai->icon->icon_win != None) ? isize : size[head];
+ 			nx = xpos[head];
+@@ -2189,6 +2247,7 @@ static void row_layout(WScreen *scr, Bool arrangeAll, WWindow *pending, int *px,
+ #endif /* USE_ANIMATIONS */
+ 			}
+ 			wAppIconMove(ai, nx, ny);
++			XMapWindow(dpy, ai->icon->core->window);
+ 		}
+ 		for (mw = first; mw; mw = mw->next) {
+ 			if (!(WIGNIX_MINI_SHOWN(mw) || mw == pending)) {
+diff --git a/src/actions.h b/src/actions.h
+index b88c1af3..7dd56d5a 100644
+--- a/src/actions.h
++++ b/src/actions.h
+@@ -74,6 +74,7 @@ void wRefreshDesktop(WScreen *scr);
+ 
+ void wArrangeIcons(WScreen *scr, Bool arrangeAll);
+ void wArrangeIconsSlot(WScreen *scr, WWindow *wwin, int *x, int *y);
++struct WAppIcon *wWindowRowIcon(WWindow *wwin);
+ 
+ void wMakeWindowVisible(WWindow *wwin);
+ 
+diff --git a/src/appicon.c b/src/appicon.c
+index 9f0c3fb3..a681543e 100644
+--- a/src/appicon.c
++++ b/src/appicon.c
+@@ -146,16 +146,6 @@ WAppIcon *wAppIconCreateForDock(WScreen *scr, const char *command, const char *w
+ 
+ void create_appicon_for_application(WApplication *wapp, WWindow *wwin)
+ {
+-	/* WigNix: only dockapps (an icon window in the withdrawn state) get an
+-	 * icon in the row; ordinary applications show there only while a window
+-	 * of theirs is miniaturized. */
+-	if (wapp->main_window_desc) {
+-		XWMHints *h = wapp->main_window_desc->wm_hints;
+-
+-		if (!(h && (h->flags & IconWindowHint) && (h->flags & StateHint)
+-		      && h->initial_state == WithdrawnState))
+-			wapp->main_window_desc->client_flags.no_appicon = 1;
+-	}
+ 	/* Try to create an icon from the dock or clip */
+ 	create_appicon_from_dock(wwin, wapp, wapp->main_window);
+ 
+@@ -223,10 +213,6 @@ void paint_app_icon(WApplication *wapp)
+ 	scr = wapp->main_window_desc->screen_ptr;
+ 	wapp->app_icon->main_window = wapp->main_window;
+ 
+-	/* WigNix: only dockapps are ever shown as application icons. */
+-	if (icon->icon_win == None)
+-		return;
+-
+ 	/* If the icon is docked, don't continue */
+ 	if (wapp->app_icon->docked)
+ 		return;
+@@ -695,6 +681,30 @@ static void iconDblClick(WObjDescriptor *desc, XEvent *event)
+ 		return;
+ 	}
+ 
++	/* WigNix: a plain click on an application's icon in the row acts on
++	 * the application's windows in this workspace. Miniaturized windows
++	 * come back one per click, the one miniaturized longest ago first; with
++	 * none miniaturized, the window used last takes the focus. */
++	if (aicon->icon->icon_win == None && !aicon->docked && event->xbutton.button == Button1
++	    && !(event->xbutton.state & (ShiftMask | MOD_MASK))) {
++		WWindow *w, *pick = NULL;
++
++#define IN_THIS_WORKSPACE(w) ((w)->main_window == aicon->main_window && (w)->frame \
++	&& ((w)->frame->workspace == scr->current_workspace || IS_OMNIPRESENT(w)))
++		for (w = scr->focused_window; w; w = w->prev)
++			if (IN_THIS_WORKSPACE(w) && w->flags.miniaturized
++			    && (!pick || w->iconify_order < pick->iconify_order))
++				pick = w;
++		/* the focus list runs from the window used last backwards */
++		for (w = scr->focused_window; w && !pick; w = w->prev)
++			if (IN_THIS_WORKSPACE(w) && !WFLAGP(w, no_focusable))
++				pick = w;
++#undef IN_THIS_WORKSPACE
++		if (pick)
++			wMakeWindowVisible(pick);
++		return;
++	}
++
+ 	unhideHere = (event->xbutton.state & ShiftMask);
+ 	/* go to the last workspace that the user worked on the app */
+ 	if (!unhideHere && wapp->last_workspace != scr->current_workspace)
+diff --git a/src/defaults.c b/src/defaults.c
+index b3a2dc56..68714d67 100644
+--- a/src/defaults.c
++++ b/src/defaults.c
+@@ -1308,6 +1308,9 @@ void wReadDefaults(WScreen * scr, WMPropList * new_dict)
+ 	wPreferences.auto_arrange_icons = 1;
+ 	wPreferences.icon_yard = IY_BOTTOM | IY_LEFT | IY_HORIZ;
+ 	wPreferences.icon_size = 64;
++	/* A miniaturized window goes into its application's icon in the row;
++	 * there are no miniwindows. */
++	wPreferences.disable_miniwindows = 1;
+ }
+ 
+ void wDefaultUpdateIcons(WScreen *scr)
+diff --git a/src/window.c b/src/window.c
+index 709b612b..9f48f789 100644
+--- a/src/window.c
++++ b/src/window.c
+@@ -864,6 +864,12 @@ WWindow *wManageWindow(WScreen *scr, Window window)
+ 	if (WFLAGP(wwin, emulate_appicon))
+ 		wwin->main_window = wwin->client_win;
+ 
++	/* WigNix: a window without a group or client leader leads itself, so
++	 * it has an application and an icon in the row to miniaturize into. */
++	if (wwin->main_window == None && !wwin->flags.is_dockapp && !withdraw
++	    && (wwin->transient_for == None || wwin->transient_for == scr->root_win))
++		wwin->main_window = wwin->client_win;
++
+ 	fixLeaderProperties(wwin);
+ 
+ 	wwin->orig_main_window = wwin->main_window;
+@@ -1389,6 +1395,10 @@ WWindow *wManageWindow(WScreen *scr, Window window)
+ 		wwin->prev = NULL;
+ 	}
+ 
++	/* WigNix: the application's icon joins the row of this workspace. */
++	if (wPreferences.auto_arrange_icons)
++		wArrangeIcons(scr, True);
++
+ 	/* raise is set to true if we un-hid the app when this window was born.
+ 	 * we raise, else old windows of this app will be above this new one. */
+ 	if (raise)
+@@ -1748,6 +1758,11 @@ void wUnmanageWindow(WWindow *wwin, Bool restore, Bool destroyed)
+ 	wNETCleanupFrameExtents(wwin);
+ 
+ 	wWindowDestroy(wwin);
++
++	/* WigNix: an application with no window left in this workspace leaves
++	 * its row. */
++	if (wPreferences.auto_arrange_icons)
++		wArrangeIcons(scr, True);
+ 	XFlush(dpy);
+ }
+ 
+@@ -2125,6 +2140,10 @@ void wWindowChangeWorkspace(WWindow *wwin, int workspace)
+ 
+ 	if (unmap)
+ 		wWindowUnmap(wwin);
++
++	/* WigNix: the application's icon follows its windows between workspaces. */
++	if (wPreferences.auto_arrange_icons)
++		wArrangeIcons(scr, True);
+ }
+ 
+ void wWindowChangeWorkspaceRelative(WWindow *wwin, int amount)
+diff --git a/src/window.h b/src/window.h
+index b1943fd1..f4bdae33 100644
+--- a/src/window.h
++++ b/src/window.h
+@@ -291,6 +291,8 @@ typedef struct WWindow {
+ 						 * else is NULL! */
+ 	int icon_x, icon_y;			/* position of the icon */
+ 	int icon_w, icon_h;
++	unsigned long iconify_order;		/* WigNix: when it was miniaturized; the
++						 * application icon restores the oldest first */
+ 	RImage *net_icon_image;			/* Window Image */
+ 	Atom type;
+ } WWindow;
