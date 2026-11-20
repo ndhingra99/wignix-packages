@@ -1,7 +1,7 @@
 # Template file for 'pipewire'
 pkgname=pipewire
 version=1.6.10
-revision=3
+revision=4
 build_style=meson
 configure_args="
  --auto-features=enabled
@@ -22,7 +22,7 @@ configure_args="
  -Dsnap=disabled
  -Donnxruntime=disabled
  -Dsession-managers=[]
- -Drlimits-match=@_pipewire
+ -Drlimits-match=@audio
  $(vopt_feature ffado libffado)
  $(vopt_feature selinux selinux)
 "
@@ -71,6 +71,7 @@ post_install() {
 	vinstall "${FILESDIR}/pipewire-pulse.desktop" 644 usr/share/applications
 	vsconf "${FILESDIR}/20-pipewire-pulse.conf"
 	vinstall "${FILESDIR}/00-wignix-no-autospawn.conf" 644 etc/pulse/client.conf.d
+	vinstall "${FILESDIR}/60-rtirq.sh" 644 etc/runit/core-services
 }
 
 libpipewire_package() {
