@@ -1,21 +1,31 @@
 # Template file for 'wignix-helium-extras'
-# Helium settings for every user: the WigNix page rules extension, no
-# passkeys and the managed policy. The version is above 4.25.1 so
+# Helium settings for every user: the WigNix page rules extension, h264ify,
+# no passkeys and the managed policy. The version is above 4.25.1 so
 # xbps updates over every earlier release of this package.
 pkgname=wignix-helium-extras
 version=5
-revision=1
+revision=3
+_h264ify_commit=f894cef9d704dfb5fcf3aecddc25d734c3934af2
 create_wrksrc=yes
-short_desc="Helium add-ons for every user: page rules, no passkeys"
+short_desc="Helium add-ons for every user: page rules, h264ify, no passkeys"
 maintainer="Neel Dhingra <git@wignix.net>"
-license="Public Domain"
+license="Public Domain, MIT"
 homepage="https://wignix.net/repo/wignix-sandy"
+distfiles="https://github.com/erkserkserks/h264ify/archive/${_h264ify_commit}.tar.gz>h264ify-${_h264ify_commit}.tar.gz"
+checksum=df229c8ecdf9915c30aac6b5c0108e791882b7923586401b4c7c1891426d0fed
 
 do_install() {
 	# WigNix page rules: sign-in-with buttons hidden on every site, and the
 	# cleanups for the sites listed in its manifest.
 	vmkdir usr/share/wignix-helium
 	cp -r ${FILESDIR}/page-rules ${DESTDIR}/usr/share/wignix-helium/
+	# h264ify 2.0.1: YouTube is told VP8, VP9 and AV1 are unsupported and
+	# serves H.264, which these machines decode in hardware or cheaply.
+	vmkdir usr/share/wignix-helium/h264ify
+	cd ${wrksrc}/h264ify-${_h264ify_commit}
+	cp -r manifest.json options.html options.js _locales icons src \
+		${DESTDIR}/usr/share/wignix-helium/h264ify/
+	vlicense LICENSE h264ify-LICENSE
 	vinstall ${FILESDIR}/20-wignix-extras.conf 644 etc/helium/flags.d
 	vinstall ${FILESDIR}/30-no-passkeys.conf 644 etc/helium/flags.d
 	# Chromium policy (Helium reads the unbranded chromium path): no infobar

@@ -1,0 +1,42 @@
+SAVE_CONFIG writes SSIDs, sae_password and passphrases in double quotes with
+no escaping. A value containing '"' then ends its string early on the next
+read, and a '#' after it starts a comment, so the network is cut short or
+lost after a restart. Such strings are written as hex, which the reader
+takes as the same bytes; such a passphrase is written as its derived PSK
+where SAE does not need it.
+
+--- a/wpa_supplicant/config.c	2026-11-20 15:24:48.126569930 -0800
++++ b/wpa_supplicant/config.c	2026-11-20 15:25:04.739016321 -0800
+@@ -170,7 +170,10 @@
+ 	if (value == NULL)
+ 		return NULL;
+ 
+-	if (is_hex(value, len))
++	/* A '"' inside "..." would end the quoted string early when the file is
++	 * read back, and a '#' after it would then start a comment: write such
++	 * a value as hex, which the reader takes as the same bytes. */
++	if (is_hex(value, len) || memchr(value, '"', len))
+ 		return wpa_config_write_string_hex(value, len);
+ 	else
+ 		return wpa_config_write_string_ascii(value, len);
+@@ -716,6 +719,20 @@
+ 	}
+ #endif /* CONFIG_EXT_PASSWORD */
+ 
++	/* A passphrase with '"' in it cannot be written back in quotes (see
++	 * wpa_config_write_string()) and a quoted psk has no hex form: write
++	 * the PSK derived from it. SAE needs the passphrase itself, so this is
++	 * done only where SAE has its own sae_password or is not used. */
++	if (ssid->passphrase && os_strchr(ssid->passphrase, '"') &&
++	    (ssid->sae_password ||
++	     !(ssid->key_mgmt & (WPA_KEY_MGMT_SAE | WPA_KEY_MGMT_FT_SAE |
++				 WPA_KEY_MGMT_SAE_EXT_KEY |
++				 WPA_KEY_MGMT_FT_SAE_EXT_KEY)))) {
++		wpa_config_update_psk(ssid);
++		if (ssid->psk_set)
++			return wpa_config_write_string_hex(ssid->psk, PMK_LEN);
++	}
++
+ 	if (ssid->passphrase)
+ 		return wpa_config_write_string_ascii(
+ 			(const u8 *) ssid->passphrase,

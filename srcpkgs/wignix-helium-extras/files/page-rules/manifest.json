@@ -50,19 +50,6 @@
     },
     {
       "matches": [
-        "*://x.com/*",
-        "*://*.x.com/*",
-        "*://twitter.com/*",
-        "*://*.twitter.com/*"
-      ],
-      "js": [
-        "sites/x-media.js"
-      ],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": [
         "*://ebay.com/*",
         "*://*.ebay.com/*"
       ],

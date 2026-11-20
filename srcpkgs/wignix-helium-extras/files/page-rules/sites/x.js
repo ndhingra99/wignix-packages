@@ -1,14 +1,9 @@
-// x.com: no Grok, no recommendation modules in the timeline, no sports
-// score modules, and no images, videos or GIFs in posts. x-media.js keeps
-// their files from downloading.
+// x.com: no Grok, no recommendation modules in the timeline and no sports
+// score modules.
 (function () {
   var clickable = 'button, a, [role="button"], [role="link"]';
   var grok = 'svg[viewBox="0 0 33 32"]';
   var drawers = '[data-testid="GrokDrawerHeader"], [data-testid="chat-drawer-main"]';
-  var media = '[data-testid="tweetPhoto"], [data-testid="videoPlayer"], '
-    + '[data-testid="videoComponent"], [data-testid="tweetGif"]';
-  // what a post has besides media: the media block stops below these
-  var postParts = '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="reply"]';
   var recHeading = /^\s*(?:Who to follow|You might like)\s*$/;
   var league = /^\/i\/(?:nfl|nba|mlb|nhl|wnba|mls|ncaaf|ncaab|cfb|cbb|soccer|sports)(?:\/|$)/;
   var recCell = '[data-testid="UserCell"], a[href^="/i/connect_people"]';
@@ -17,16 +12,6 @@
     if (root.matches(sel)) fn(root);
     var found = root.querySelectorAll(sel);
     for (var i = 0; i < found.length; i++) fn(found[i]);
-  };
-
-  // the outermost block around a post's media holding nothing else of it
-  var mediaBlock = function (el) {
-    for (var n = 0; n < 10; n++) {
-      var p = el.parentElement;
-      if (!p || p.tagName === 'ARTICLE' || p.querySelector(postParts)) break;
-      el = p;
-    }
-    return el;
   };
 
   // a sidebar or timeline module: the nearest ancestor with a heading
@@ -64,7 +49,6 @@
     if (!root.querySelectorAll) return;
     each(root, grok, function (svg) { wignixHide(svg.closest(clickable)); });
     each(root, drawers, function (b) { wignixHide(wignixOnly(b, 2)); });
-    each(root, media, function (m) { wignixHide(mediaBlock(m)); });
     each(root, 'a[href^="/i/"]', function (a) {
       if (league.test(a.getAttribute('href'))) wignixHide(moduleOf(a));
     });

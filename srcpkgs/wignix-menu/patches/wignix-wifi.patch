@@ -1,0 +1,420 @@
+WiFi menu: wpa_supplicant is driven over its control socket instead of
+wpa_cli, so passphrases never appear in a process's arguments. SSIDs are
+decoded from wpa_supplicant's escaped form for display and set as hex, so
+quotes or any other byte in a name work. A radio hard-blocked by its rfkill
+switch shows "WiFi off" and its menu does not scan. "Hidden network..."
+joins a network by name with WPA2, WPA3, WPA2/WPA3 or no security.
+
+diff --git src/networkmenu.cpp src/networkmenu.cpp
+index 7d017c0..864ba58 100644
+--- a/src/networkmenu.cpp
++++ b/src/networkmenu.cpp
+@@ -19,7 +19,14 @@
+ #include <QPushButton>
+ #include <QEvent>
+ #include <QApplication>
++#include <QComboBox>
++#include <QFileInfo>
+ #include <algorithm>
++#include <cstring>
++#include <poll.h>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
+ 
+ static const char *HELPER = "/usr/lib/wignix-menu/wignix-netconf";
+ static const int MAX_NETWORKS = 28;
+@@ -74,14 +81,119 @@ QString NetworkMenus::address(const QString &iface) const
+     return m.hasMatch() ? m.captured(1) : QString();
+ }
+ 
++/* One request on wpa_supplicant's control socket for the interface, the way
++ * wpa_cli talks to it: a datagram socket bound to a path of our own, the
++ * command (the arguments joined by spaces) out, one reply back. Nothing
++ * passes through another process, so passphrases stay out of every
++ * process's arguments. */
+ QString NetworkMenus::wpa(const QString &iface, const QStringList &args, bool *ok) const
+ {
+-    QProcess p;
+-    p.start(QStringLiteral("wpa_cli"), QStringList{ QStringLiteral("-i"), iface } + args);
+-    p.waitForFinished(5000);
+-    const QString out = QString::fromLocal8Bit(p.readAllStandardOutput()).trimmed();
++    static int serial = 0;
+     if (ok)
+-        *ok = p.exitCode() == 0 && !out.startsWith(QLatin1String("FAIL"));
++        *ok = false;
++    const QByteArray server = QByteArrayLiteral("/run/wpa_supplicant/") + iface.toLocal8Bit();
++    const QByteArray local = QStringLiteral("/tmp/wignix-menu-%1-%2").arg(::getpid()).arg(++serial).toLocal8Bit();
++    struct sockaddr_un sa, la;
++    if (server.size() >= (int)sizeof(sa.sun_path) || local.size() >= (int)sizeof(la.sun_path))
++        return QString();
++    memset(&sa, 0, sizeof(sa));
++    memset(&la, 0, sizeof(la));
++    sa.sun_family = la.sun_family = AF_UNIX;
++    memcpy(sa.sun_path, server.constData(), server.size());
++    memcpy(la.sun_path, local.constData(), local.size());
++
++    const int fd = ::socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++    if (fd < 0)
++        return QString();
++    ::unlink(local.constData());
++    QString out;
++    if (::bind(fd, (struct sockaddr *)&la, sizeof(la)) == 0
++        && ::connect(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0) {
++        /* command names are upper case on the socket (wpa_cli upper-cases them) */
++        QStringList words = args;
++        if (!words.isEmpty())
++            words[0] = words.at(0).toUpper();
++        const QByteArray cmd = words.join(QLatin1Char(' ')).toUtf8();
++        if (::send(fd, cmd.constData(), cmd.size(), 0) == cmd.size()) {
++            static char buf[65536];
++            struct pollfd pfd = { fd, POLLIN, 0 };
++            /* skip event messages ("<3>..."), which come only to attached clients */
++            while (::poll(&pfd, 1, 5000) > 0) {
++                const ssize_t n = ::recv(fd, buf, sizeof(buf) - 1, 0);
++                if (n < 0)
++                    break;
++                if (n > 0 && buf[0] == '<')
++                    continue;
++                out = QString::fromUtf8(buf, (int)n).trimmed();
++                if (ok)
++                    *ok = !out.isEmpty() && !out.startsWith(QLatin1String("FAIL"))
++                          && !out.startsWith(QLatin1String("UNKNOWN COMMAND"));
++                break;
++            }
++        }
++    }
++    ::close(fd);
++    ::unlink(local.constData());
++    return out;
++}
++
++/* A switch on the machine (or on the card) that cuts the radio: the card's
++ * own rfkill entry, or a platform-wide Wi-Fi one, reporting a hard block. */
++bool NetworkMenus::radioSwitchedOff(const QString &iface) const
++{
++    const QString phy = QFileInfo(QStringLiteral("/sys/class/net/") + iface + QStringLiteral("/phy80211")).canonicalFilePath();
++    const QString phyName = QFileInfo(phy).fileName();
++    const QDir rfkill(QStringLiteral("/sys/class/rfkill"));
++    const QStringList entries = rfkill.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::System);
++    auto read = [&](const QString &entry, const char *file) {
++        QFile f(rfkill.filePath(entry) + QLatin1Char('/') + QLatin1String(file));
++        return f.open(QIODevice::ReadOnly) ? QString::fromLatin1(f.readAll()).trimmed() : QString();
++    };
++    for (const QString &e : entries) {
++        if (read(e, "hard") != QLatin1String("1"))
++            continue;
++        const QString name = read(e, "name");
++        if (!phyName.isEmpty() && name == phyName)
++            return true;
++        if (read(e, "type") == QLatin1String("wlan") && !name.startsWith(QLatin1String("phy")))
++            return true;
++    }
++    return false;
++}
++
++/* wpa_supplicant shows SSIDs with C-style escapes (\" \\ \xNN, ...);
++ * these are the SSID's own bytes. */
++QByteArray NetworkMenus::ssidBytes(const QString &encoded)
++{
++    const QByteArray in = encoded.toUtf8();
++    QByteArray out;
++    for (int i = 0; i < in.size(); ++i) {
++        char c = in.at(i);
++        if (c != '\\' || i + 1 >= in.size()) {
++            out += c;
++            continue;
++        }
++        c = in.at(++i);
++        switch (c) {
++        case 'n': out += '\n'; break;
++        case 'r': out += '\r'; break;
++        case 't': out += '\t'; break;
++        case 'e': out += '\033'; break;
++        case 'x':
++            if (i + 2 < in.size()) {
++                bool hexOk = false;
++                const int v = in.mid(i + 1, 2).toInt(&hexOk, 16);
++                if (hexOk) {
++                    out += char(v);
++                    i += 2;
++                    break;
++                }
++            }
++            out += 'x';
++            break;
++        default: out += c; break; /* \" and \\ */
++        }
++    }
+     return out;
+ }
+ 
+@@ -137,10 +249,11 @@ void NetworkMenus::refresh()
+             const QString status = wpa(name, { QStringLiteral("status") });
+             QRegularExpression re(QStringLiteral("^ssid=(.*)$"), QRegularExpression::MultilineOption);
+             QRegularExpressionMatch m = re.match(status);
++            const QString ssid = QString::fromUtf8(ssidBytes(m.captured(1)));
+             if (m.hasMatch() && !addr.isEmpty())
+-                label = m.captured(1);
++                label = ssid;
+             else if (m.hasMatch())
+-                label = m.captured(1) + QStringLiteral(" …");
++                label = ssid + QStringLiteral(" …");
+         }
+         /* WiFi / Ether1, Ether2 ... rather than kernel names; the menu shows the name */
+         QString kind;
+@@ -148,6 +261,11 @@ void NetworkMenus::refresh()
+             kind = m_wifiNames.value(name, QStringLiteral("WiFi"));
+         else
+             kind = m_etherNames.value(name, QStringLiteral("Ether"));
++        if (i.wireless && radioSwitchedOff(name)) {
++            i.button->setText(kind + QStringLiteral(" off"));
++            i.button->setToolTip(name + QStringLiteral(": radio turned off by its hardware switch"));
++            continue;
++        }
+         i.button->setText(addr.isEmpty() ? kind + QStringLiteral(" ✕") : kind);
+         i.button->setToolTip(name + (addr.isEmpty() ? QStringLiteral(": no address") : QStringLiteral(": ") + addr)
+                              + (i.wireless && label != name ? QStringLiteral(", ") + label : QString()));
+@@ -172,9 +290,19 @@ void NetworkMenus::buildMenu(const QString &iface)
+     title->setEnabled(false);
+     menu->addSeparator();
+ 
+-    if (i.wireless) {
++    if (i.wireless && radioSwitchedOff(iface)) {
++        /* no scan, no network list: the radio cannot transmit */
++        i.nets.clear();
++        i.scanning = nullptr;
++        i.anchor = nullptr;
++        i.scanTimer->stop();
++        QAction *off = menu->addAction(tr("Wi-Fi is off: turn on the hardware switch"));
++        off->setEnabled(false);
++        menu->addSeparator();
++    } else if (i.wireless) {
+         const QString status = wpa(iface, { QStringLiteral("status") });
+         QRegularExpression ssidRe(QStringLiteral("^ssid=(.*)$"), QRegularExpression::MultilineOption);
++        /* wpa_supplicant's escaped form, as list_networks and scan_results show it */
+         i.current = ssidRe.match(status).captured(1);
+         /* the list fills in while the scan runs; the spinner shows it is running */
+         i.nets.clear();
+@@ -196,8 +324,10 @@ void NetworkMenus::buildMenu(const QString &iface)
+             i.anchor = menu->addSeparator();
+             showScanResults(iface);
+         }
++        QAction *hidden = menu->addAction(tr("Hidden network…"));
++        connect(hidden, &QAction::triggered, this, [this, iface] { joinHidden(iface); });
+         if (!i.current.isEmpty()) {
+-            QAction *d = menu->addAction(tr("Disconnect from %1").arg(i.current));
++            QAction *d = menu->addAction(tr("Disconnect from %1").arg(QString::fromUtf8(ssidBytes(i.current))));
+             connect(d, &QAction::triggered, this, [this, iface] { wpa(iface, { QStringLiteral("disconnect") }); refresh(); });
+         } else {
+             QAction *r = menu->addAction(tr("Reconnect"));
+@@ -264,7 +394,8 @@ void NetworkMenus::showScanResults(const QString &iface)
+         const int level = cols.at(2).toInt();
+         int pct = level >= -50 ? 100 : (level <= -100 ? 0 : 2 * (level + 100));
+         const bool secured = cols.at(3).contains(QLatin1String("WPA")) || cols.at(3).contains(QLatin1String("WEP"));
+-        QAction *a = new QAction(QStringLiteral("%1   %2%%3").arg(ssid).arg(pct).arg(secured ? QStringLiteral("  🔒") : QString()), i.menu);
++        QAction *a = new QAction(QStringLiteral("%1   %2%%3").arg(QString::fromUtf8(ssidBytes(ssid)).replace(QLatin1Char('&'), QStringLiteral("&&")))
++                                 .arg(pct).arg(secured ? QStringLiteral("  🔒") : QString()), i.menu);
+         a->setCheckable(true);
+         a->setChecked(ssid == i.current);
+         connect(a, &QAction::triggered, this, [this, iface, ssid, secured] { connectWifi(iface, ssid, secured); });
+@@ -284,40 +415,149 @@ void NetworkMenus::showScanResults(const QString &iface)
+         i.menu->insertAction(i.anchor, a);
+ }
+ 
+-void NetworkMenus::connectWifi(const QString &iface, const QString &ssid, bool secured)
++/* `encoded` is the SSID as wpa_supplicant lists it (escaped); it is set as
++ * hex, so quotes or any other byte in it reach wpa_supplicant intact. */
++void NetworkMenus::connectWifi(const QString &iface, const QString &encoded, bool secured)
+ {
+     bool ok = false;
+-    const QString list = wpa(iface, { QStringLiteral("list_networks") }, &ok);
++    const QString display = QString::fromUtf8(ssidBytes(encoded));
++    const QString list = wpa(iface, { QStringLiteral("LIST_NETWORKS") }, &ok);
+     QString id;
+     const QStringList lines = list.split(QLatin1Char('\n'));
+     for (int n = 1; n < lines.size(); ++n) {
+         const QStringList cols = lines.at(n).split(QLatin1Char('\t'));
+-        if (cols.size() >= 2 && cols.at(1) == ssid) {
++        if (cols.size() >= 2 && cols.at(1) == encoded) {
+             id = cols.at(0);
+             break;
+         }
+     }
+     if (id.isEmpty()) {
+-        QString psk;
++        QStringList settings{ QStringLiteral("ssid ") + QString::fromLatin1(ssidBytes(encoded).toHex()) };
+         if (secured) {
+-            psk = askPassphrase(ssid, &ok);
++            const QString psk = askPassphrase(display, &ok);
+             if (!ok || psk.isEmpty())
+                 return;
++            settings << QStringLiteral("psk \"") + psk + QLatin1Char('"');
++        } else {
++            settings << QStringLiteral("key_mgmt NONE");
+         }
+-        id = wpa(iface, { QStringLiteral("add_network") }, &ok).trimmed();
++        id = wpa(iface, { QStringLiteral("ADD_NETWORK") }, &ok);
+         if (!ok || id.isEmpty()) {
+             QMessageBox::warning(nullptr, tr("Network"), tr("wpa_supplicant refused a new network on %1.").arg(iface));
+             return;
+         }
+-        wpa(iface, { QStringLiteral("set_network"), id, QStringLiteral("ssid"), QStringLiteral("\"") + ssid + QStringLiteral("\"") });
+-        if (secured)
+-            wpa(iface, { QStringLiteral("set_network"), id, QStringLiteral("psk"), QStringLiteral("\"") + psk + QStringLiteral("\"") });
+-        else
+-            wpa(iface, { QStringLiteral("set_network"), id, QStringLiteral("key_mgmt"), QStringLiteral("NONE") });
++        if (!finishNetwork(iface, id, settings))
++            return;
++    }
++    wpa(iface, { QStringLiteral("ENABLE_NETWORK"), id });
++    wpa(iface, { QStringLiteral("SELECT_NETWORK"), id });
++    wpa(iface, { QStringLiteral("SAVE_CONFIG") });
++    QTimer::singleShot(4000, this, &NetworkMenus::refresh);
++}
++
++/* Applies "field value" settings to a network just added; on the first
++ * one wpa_supplicant rejects, the network is removed again and the field
++ * named. */
++bool NetworkMenus::finishNetwork(const QString &iface, const QString &id, const QStringList &settings)
++{
++    for (const QString &s : settings) {
++        bool ok = false;
++        wpa(iface, { QStringLiteral("SET_NETWORK"), id, s }, &ok);
++        if (!ok) {
++            wpa(iface, { QStringLiteral("REMOVE_NETWORK"), id });
++            const QString field = s.section(QLatin1Char(' '), 0, 0);
++            QMessageBox::warning(nullptr, tr("Network"),
++                                 field == QLatin1String("psk") || field == QLatin1String("sae_password")
++                                     ? tr("wpa_supplicant did not accept the passphrase. A WPA2 passphrase is 8 to 63 characters, with no control characters.")
++                                     : tr("wpa_supplicant did not accept the setting \"%1\" on %2.").arg(field, iface));
++            return false;
++        }
++    }
++    return true;
++}
++
++/* A network that does not announce its name: name, security and passphrase
++ * typed in, scanned for directly (scan_ssid) and saved like any other. */
++void NetworkMenus::joinHidden(const QString &iface)
++{
++    QDialog dlg;
++    dlg.setWindowTitle(tr("Hidden network on %1").arg(iface));
++    QFormLayout *form = new QFormLayout(&dlg);
++    QLineEdit *name = new QLineEdit(&dlg);
++    name->setMinimumWidth(320);
++    QComboBox *security = new QComboBox(&dlg);
++    security->addItem(tr("WPA2 Personal"), QStringLiteral("wpa2"));
++    security->addItem(tr("WPA3 Personal"), QStringLiteral("wpa3"));
++    security->addItem(tr("WPA2/WPA3 Personal"), QStringLiteral("wpa2wpa3"));
++    security->addItem(tr("None (open)"), QStringLiteral("open"));
++    QLineEdit *pass = new QLineEdit(&dlg);
++    pass->setEchoMode(QLineEdit::Password);
++    form->addRow(tr("Network name"), name);
++    form->addRow(tr("Security"), security);
++    form->addRow(tr("Passphrase"), pass);
++    QHBoxLayout *row = new QHBoxLayout;
++    QPushButton *cancel = new QPushButton(tr("Cancel"), &dlg);
++    QPushButton *join = new QPushButton(tr("Join"), &dlg);
++    join->setDefault(true);
++    row->addWidget(cancel, 0, Qt::AlignLeft);
++    row->addStretch(1);
++    row->addWidget(join, 0, Qt::AlignRight);
++    form->addRow(row);
++    connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
++    connect(join, &QPushButton::clicked, &dlg, &QDialog::accept);
++    auto update = [&] { pass->setEnabled(security->currentData().toString() != QLatin1String("open")); };
++    update();
++    connect(security, QOverload<int>::of(&QComboBox::currentIndexChanged), &dlg, update);
++    name->setFocus();
++
++    QString kind;
++    QByteArray ssid;
++    QString psk;
++    for (;;) {
++        if (dlg.exec() != QDialog::Accepted)
++            return;
++        kind = security->currentData().toString();
++        ssid = name->text().toUtf8();
++        psk = pass->text();
++        QString problem;
++        if (ssid.isEmpty() || ssid.size() > 32)
++            problem = tr("A network name is 1 to 32 bytes long.");
++        else if (kind != QLatin1String("open") && psk.isEmpty())
++            problem = tr("This network needs a passphrase.");
++        else if ((kind == QLatin1String("wpa2") || kind == QLatin1String("wpa2wpa3"))
++                 && (psk.size() < 8 || psk.size() > 63))
++            problem = tr("A WPA2 passphrase is 8 to 63 characters long.");
++        if (problem.isEmpty())
++            break;
++        QMessageBox::warning(&dlg, tr("Network"), problem);
+     }
+-    wpa(iface, { QStringLiteral("enable_network"), id });
+-    wpa(iface, { QStringLiteral("select_network"), id });
+-    wpa(iface, { QStringLiteral("save_config") });
++
++    QStringList settings{ QStringLiteral("ssid ") + QString::fromLatin1(ssid.toHex()), QStringLiteral("scan_ssid 1") };
++    const QString quoted = QLatin1Char('"') + psk + QLatin1Char('"');
++    if (kind == QLatin1String("open")) {
++        settings << QStringLiteral("key_mgmt NONE");
++    } else if (kind == QLatin1String("wpa2")) {
++        settings << QStringLiteral("key_mgmt WPA-PSK") << QStringLiteral("psk ") + quoted;
++    } else if (kind == QLatin1String("wpa3")) {
++        /* WPA3 Personal needs protected management frames */
++        settings << QStringLiteral("key_mgmt SAE") << QStringLiteral("ieee80211w 2")
++                 << QStringLiteral("sae_password ") + quoted;
++    } else {
++        settings << QStringLiteral("key_mgmt WPA-PSK SAE") << QStringLiteral("ieee80211w 1")
++                 << QStringLiteral("psk ") + quoted << QStringLiteral("sae_password ") + quoted;
++    }
++
++    bool ok = false;
++    const QString id = wpa(iface, { QStringLiteral("ADD_NETWORK") }, &ok);
++    if (!ok || id.isEmpty()) {
++        QMessageBox::warning(nullptr, tr("Network"), tr("wpa_supplicant refused a new network on %1.").arg(iface));
++        return;
++    }
++    if (!finishNetwork(iface, id, settings))
++        return;
++    wpa(iface, { QStringLiteral("ENABLE_NETWORK"), id });
++    wpa(iface, { QStringLiteral("SELECT_NETWORK"), id });
++    wpa(iface, { QStringLiteral("SAVE_CONFIG") });
+     QTimer::singleShot(4000, this, &NetworkMenus::refresh);
+ }
+ 
+diff --git src/networkmenu.h src/networkmenu.h
+index e405468..21ab738 100644
+--- a/src/networkmenu.h
++++ b/src/networkmenu.h
+@@ -1,7 +1,10 @@
+ /* WigNix: one button per network interface in the bar's top-right corner.
+  * Wireless interfaces list the networks wpa_supplicant can see and connect
+- * to them; every interface can switch between DHCP and a static address with
+- * its own DNS servers, applied through dhcpcd. */
++ * to them, or join a hidden network by name; a radio turned off by its
++ * hardware switch shows as off and is not scanned. Every interface can switch
++ * between DHCP and a static address with its own DNS servers, applied
++ * through dhcpcd. wpa_supplicant is driven over its control socket, so
++ * passphrases never appear in a process's arguments. */
+ #pragma once
+ 
+ #include <QWidget>
+@@ -42,13 +45,17 @@ private:
+ 
+     QStringList interfaces() const;
+     bool isWireless(const QString &iface) const;
++    bool radioSwitchedOff(const QString &iface) const;
++    static QByteArray ssidBytes(const QString &encoded);
+     QString address(const QString &iface) const;
+     QString operstate(const QString &iface) const;
+     QString wpa(const QString &iface, const QStringList &args, bool *ok = nullptr) const;
+     void buildMenu(const QString &iface);
+     void scanTick(const QString &iface);
+     void showScanResults(const QString &iface);
+-    void connectWifi(const QString &iface, const QString &ssid, bool secured);
++    void connectWifi(const QString &iface, const QString &encoded, bool secured);
++    void joinHidden(const QString &iface);
++    bool finishNetwork(const QString &iface, const QString &id, const QStringList &settings);
+     QString askPassphrase(const QString &ssid, bool *ok);
+     void configureAddress(const QString &iface);
+     bool privileged(const QStringList &args, QString *error);
