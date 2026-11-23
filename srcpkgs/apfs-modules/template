@@ -1,0 +1,40 @@
+# Template file for 'apfs-modules'
+# Prebuilt and signed here: clients enforce module signatures, so DKMS cannot work.
+pkgname=apfs-modules
+version=0.3.22
+revision=1
+archs="x86_64_sandy"
+hostmakedepends="kmod clang lld llvm"
+makedepends="linux-sandy-headers"
+short_desc="Apple File System (APFS) driver, read-only by default - signed module"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-only"
+homepage="https://github.com/linux-apfs/linux-apfs-rw"
+distfiles="https://github.com/linux-apfs/linux-apfs-rw/archive/refs/tags/v${version}.tar.gz"
+checksum=41add123c103edd0ebb88dea36640e5717840bdb632fb77a1d70036384328c3b
+nostrip=yes
+noverifyrdeps=yes
+preserve=yes
+
+_kver() {
+	ls /usr/src | sed -n 's/^kernel-headers-//p' | sort -V | tail -1
+}
+
+do_build() {
+	unset LDFLAGS
+	# genver.sh reads git, absent from a release tarball.
+	printf '#define GIT_COMMIT\t"%s"\n' "v${version}" > version.h
+	# Must match the kernel: kCFI hashes, ThinLTO and randstruct all come from clang.
+	make ${makejobs} ARCH=x86_64 LLVM=1 -C /usr/src/kernel-headers-$(_kver) M=$wrksrc \
+		KCFLAGS="-O3 -march=sandybridge -mtune=sandybridge" modules
+}
+
+do_install() {
+	local kver=$(_kver) hdr
+	hdr=/usr/src/kernel-headers-${kver}
+	llvm-strip --strip-debug apfs.ko
+	${hdr}/scripts/sign-file sha512 /host/keys/module-signing.pem \
+		/host/keys/module-signing.pem apfs.ko
+	vinstall apfs.ko 644 usr/lib/modules/${kver}/extra
+	vinstall ${FILESDIR}/apfs.conf 644 usr/lib/modules-load.d
+}

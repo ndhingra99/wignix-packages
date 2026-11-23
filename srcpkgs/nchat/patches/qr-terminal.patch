@@ -1,14 +1,16 @@
-Render the WhatsApp pairing QR code in the terminal unconditionally instead of
-writing a PNG and handing it to xdg-open when a GUI is detected.
---- a/lib/wmchat/go/gowm.go
-+++ b/lib/wmchat/go/gowm.go
-@@ -2678,7 +2678,8 @@
- 	} else {
- 		timeoutMs = 60000 // 60 sec timeout during setup / qr code scan
- 		go func() {
--			hasGUI := HasGUI()
-+			// USE_QR_TERMINAL: the QR code is always drawn in the terminal.
-+			hasGUI := false
- 			usePairingCode := GetConfigOrEnvFlag("USE_PAIRING_CODE")
-
- 			LOG_TRACE(fmt.Sprintf("acquire console"))
+Keep the WhatsApp pairing QR code in the terminal by default instead of
+writing a PNG for an image viewer when a GUI is detected. The auth-method
+prompt still offers the image viewer.
+--- a/lib/ncutil/src/setuputil.cpp
++++ b/lib/ncutil/src/setuputil.cpp
+@@ -95,7 +95,9 @@
+   {
+     defaultMethod = AuthMethodQrTerminal;
+   }
+-  else if (!AppConfig::GetStr("qr_open_command").empty() || HasGui())
++  // WigNix: the terminal QR code stays the default under X too; the image
++  // viewer is chosen in the prompt or through qr_open_command.
++  else if (!AppConfig::GetStr("qr_open_command").empty())
+   {
+     defaultMethod = AuthMethodQrImage;
+   }

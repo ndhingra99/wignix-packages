@@ -2,7 +2,7 @@
 # Prebuilt and signed here: clients enforce module signatures, so DKMS cannot work.
 pkgname=tp_smapi-modules
 version=0.45
-revision=14
+revision=15
 archs="x86_64_sandy"
 hostmakedepends="kmod clang lld llvm"
 makedepends="linux-sandy-headers"

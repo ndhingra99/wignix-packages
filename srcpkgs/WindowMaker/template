@@ -1,7 +1,7 @@
 # Template file for 'WindowMaker'
 pkgname=WindowMaker
 version=0.96.0
-revision=43
+revision=44
 patch_args="-Np1"
 build_style=gnu-configure
 configure_args="--enable-xinerama --localedir=/usr/share/locale

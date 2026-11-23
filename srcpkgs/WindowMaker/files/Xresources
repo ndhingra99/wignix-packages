@@ -8,6 +8,9 @@ URxvt.iso14755:    false
 URxvt.iso14755_52: false
 URxvt.keysym.Shift-Control-C: eval:selection_to_clipboard
 URxvt.keysym.Shift-Control-V: eval:paste_clipboard
+! Ctrl+Shift+. switches between these colours (dark) and light; the
+! wignix-theme extension ships with rxvt-unicode.
+URxvt.keysym.Shift-Control-greater: wignix-theme:toggle
 URxvt.perl-ext-common: default,-confirm-paste
 
 ! One cursor everywhere: libXcursor swaps the core cursors Window Maker, the

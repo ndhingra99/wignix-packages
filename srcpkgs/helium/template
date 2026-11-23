@@ -1,12 +1,12 @@
 # Template file for 'helium'
 pkgname=helium
-version=0.21.3.1
+version=0.22.2.1
 revision=1
-_chromium=157.0.8103.78
-_helium_rev=a2d96a753a3e9f10e10170615f8eaed6b159e85b
+_chromium=158.0.8127.36
+_helium_rev=f32f2c066787492b9ba112dc1be1ad230b53658a
 _search_data=202609082320
 _onboarding=202610161403
-_ublock=1.75.4
+_ublock=1.76.4
 archs="x86_64_core2 x86_64_sandy"
 create_wrksrc=yes
 hostmakedepends="python3 python3-Pillow tar xz zstd unzip gperf bison pkg-config"
@@ -27,13 +27,13 @@ distfiles="https://github.com/imputnet/helium-linux/archive/refs/tags/${version}
  https://github.com/imputnet/helium-nonfree-assets/releases/download/${_search_data}/nonfree-search-engines-data-${_search_data}.tar.gz
  https://github.com/imputnet/helium-onboarding/releases/download/${_onboarding}/helium-onboarding-${_onboarding}.tar.gz>onboarding-page-${_onboarding}.tar.gz
  https://github.com/imputnet/uBlock/releases/download/${_ublock}/uBlock0_${_ublock}.chromium.zip>ublock-origin-${_ublock}.zip"
-checksum="2932d3f4a71c6e2f239470b6686bd7825cde6904ed6956289a4707d5c1a3f828
- 7821b9ac84f4a717a69bb31b764fd387b4eafc23e22cc3c985c68be9284b3ce9
- 660fa7236e06f325da2c23df5f7fd1a4f613e3a5519771815ef103e27921b2e9
- a21823bd958611f2368065d4dc831def595ed9f629d3c5b932fad5dbfe677c3e
+checksum="5a402d43d8feec079c217c0f6364065e81686798f7354f99b444d6548efa4919
+ 342c56f7af559f41d8cefb24bd6c84841fd6913a03f7f5c69e095e417b49eb36
+ 0790d05b2ec7be328c373357f2410d21d8f9ca4ab2abd4c3d057dc470fb2497f
+ e3b64a9847b91176b5158ec3a217b11b9d91253dc3d4282551c956d601e8d22f
  2a8d63af41454446d64bb5f19786d908419265f152adaff087132d8e0cda51a7
  b35de6deb79e0864f53a0a70ea8819cecd46843a3b0518a20dd6a6b7d26900ac
- 5b5459231996a67de3d76b24260866227204902656cba193195da5bd95622aee"
+ 4243b5bb2c0d699479d48180b02f8ddbbdaec9e89c2115bcb725c54ff20bf7fd"
 skip_extraction="helium-linux-${version}.tar.gz helium-${_helium_rev}.tar.gz
  chromium-${_chromium}-base.tar.zst chromium-${_chromium}-linux-x64.tar.zst
  nonfree-search-engines-data-${_search_data}.tar.gz

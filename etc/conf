@@ -1,0 +1,11 @@
+XBPS_MAKEJOBS=24
+XBPS_ALLOW_RESTRICTED=yes
+XBPS_DISTFILES_FALLBACK="https://sources.voidlinux.org"
+
+# rdma-core builds its man pages with pandoc, which drags in a ghc bootstrap that
+# fetches from Hackage mid-build; the static man pages are enough here.
+XBPS_PKG_OPTIONS_rdma_core="~docs"
+
+# Skip top-level packages whose binpkg already exists (check_existing_pkg); -f still rebuilds.
+XBPS_PRESERVE_PKGS=yes
+XBPS_ALT_REPOSITORY=sandy

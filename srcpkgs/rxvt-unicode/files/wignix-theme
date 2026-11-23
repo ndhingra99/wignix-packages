@@ -1,0 +1,66 @@
+#! perl
+
+# WigNix: switch a terminal between dark and light colours.
+#
+# Dark is whatever the terminal started with (the X resources, on WigNix
+# /etc/X11/Xresources: orange on black, urxvt's own palette). Light is
+# dark orange on white with the Tango palette, which stays readable on a
+# white background. Each terminal switches on its own; new ones start dark.
+#
+#   URxvt.keysym.Shift-Control-greater: wignix-theme:toggle
+#
+# Ctrl+Shift+. arrives as "greater" on a US layout. "default" in
+# perl-ext-common loads any extension a keysym action names.
+
+my %light = (
+   fg     => "#9a3c00",
+   bg     => "#ffffff",
+   cursor => "#9a3c00",
+);
+
+my @light_palette = qw(
+   #2e3436 #cc0000 #4e9a06 #c4a000 #3465a4 #75507b #06989a #d3d7cf
+   #555753 #ef2929 #8ae234 #fce94f #729fcf #ad7fa8 #34e2e2 #eeeeec
+);
+
+sub on_start {
+   my ($self) = @_;
+
+   # Colour resources are indexed: Color_fg, Color_bg, then palette 0-15.
+   my $fg = $self->resource ("color+" . urxvt::Color_fg);
+   $self->{dark} = {
+      fg      => $fg,
+      bg      => $self->resource ("color+" . urxvt::Color_bg),
+      cursor  => $self->x_resource ("cursorColor") // $fg,
+      palette => [map $self->resource ("color+" . (urxvt::Color_bg + 1 + $_)), 0 .. 15],
+   };
+   $self->{light} = 0;
+
+   ()
+}
+
+sub apply {
+   my ($self, $c) = @_;
+
+   my $seq = join "",
+      (map "\033]4;$_;$c->{palette}[$_]\007", 0 .. 15),
+      "\033]10;$c->{fg}\007",
+      "\033]11;$c->{bg}\007",
+      "\033]12;$c->{cursor}\007";
+
+   $self->cmd_parse ($seq);
+   $self->want_refresh;
+}
+
+sub on_action {
+   my ($self, $action) = @_;
+
+   return () unless $action eq "toggle";
+
+   $self->{light} = !$self->{light};
+   $self->apply ($self->{light}
+      ? { %light, palette => \@light_palette }
+      : $self->{dark});
+
+   1
+}
