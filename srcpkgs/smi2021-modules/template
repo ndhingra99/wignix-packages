@@ -2,7 +2,7 @@
 # Prebuilt and signed here: clients enforce module signatures, so DKMS cannot work.
 pkgname=smi2021-modules
 version=0.1
-revision=2
+revision=3
 _commit=bc7708c8a3c7659a6672bb0776c28eec57b01387
 archs="x86_64_sandy"
 hostmakedepends="kmod clang lld llvm"

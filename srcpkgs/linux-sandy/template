@@ -1,7 +1,7 @@
 # Template file for 'linux-sandy'
 pkgname=linux-sandy
-version=7.3.1
-revision=24
+version=7.3.6
+revision=1
 short_desc="Trimmed hardened Linux for Sandy Bridge clients (${version%.*} stable)"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="GPL-2.0-only"
@@ -18,7 +18,7 @@ rc*) distfiles="https://git.kernel.org/torvalds/t/linux-${version%.*}-${version#
 esac
 
 checksum="87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953
- faa3f6102b70a4c79db5eb7844719d2bdb9b3e5967ae914dda66eabf449eebc2"
+ 11f630161b995ae31bbf79e9056e22b291bd47a389c9ad542091b4f342616718"
 
 python_version=3
 
