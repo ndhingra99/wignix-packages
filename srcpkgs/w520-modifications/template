@@ -1,8 +1,8 @@
 # Template file for 'w520-modifications'
 pkgname=w520-modifications
 version=1
-revision=6
-depends="tlp mesa-dri mesa-nouveau-dri mesa-vaapi nouveau-firmware libva-intel-driver libva-utils tp_smapi-modules"
+revision=7
+depends="tlp mesa-dri mesa-nouveau-dri mesa-vulkan-nouveau mesa-vaapi nouveau-firmware libva-intel-driver libva-utils tp_smapi-modules"
 short_desc="ThinkPad W520 tuning: HD3000 + Quadro 2000M (nouveau) Optimus"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="Public Domain"
