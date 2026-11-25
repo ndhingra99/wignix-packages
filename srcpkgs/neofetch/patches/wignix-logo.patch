@@ -1,0 +1,26 @@
+--- a/neofetch
++++ b/neofetch
+@@ -10183,6 +10183,23 @@
+ EOF
+         ;;
+ 
++        "WigNix"*)
++            set_colors fg fg
++            read -rd '' ascii_data <<'EOF'
++${c1}WWW                 WWW                 WWW
++ WWW               WWWWW               WWW
++  WWW             WWW WWW             WWW
++   WWW           WWW   WWW           WWW
++    WWW         WWW     WWW         WWW
++     WWW       WWW       WWW       WWW
++      WWW     WWW         WWW     WWW
++       WWW   WWW           WWW   WWW
++        WWW WWW             WWW WWW
++         WWWWW               WWWWW
++          WWW                 WWW
++EOF
++        ;;
++
+         "Void"*)
+             set_colors 2 8
+             read -rd '' ascii_data <<'EOF'

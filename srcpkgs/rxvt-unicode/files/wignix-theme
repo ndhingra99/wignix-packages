@@ -4,7 +4,7 @@
 #
 # Dark is whatever the terminal started with (the X resources, on WigNix
 # /etc/X11/Xresources: orange on black, urxvt's own palette). Light is
-# dark orange on white with the Tango palette, which stays readable on a
+# black on white with the Tango palette, which stays readable on a
 # white background. Each terminal switches on its own; new ones start dark.
 #
 #   URxvt.keysym.Shift-Control-greater: wignix-theme:toggle
@@ -13,9 +13,9 @@
 # perl-ext-common loads any extension a keysym action names.
 
 my %light = (
-   fg     => "#9a3c00",
+   fg     => "#000000",
    bg     => "#ffffff",
-   cursor => "#9a3c00",
+   cursor => "#000000",
 );
 
 my @light_palette = qw(
