@@ -49,6 +49,11 @@ post_install() {
 		"${repo}${suffix}" "${repo}${suffix}" "${repo}${suffix}" "${repo}${suffix}" > \
 		${DESTDIR}/usr/share/xbps.d/00-repository-main.conf
 	# Host key of the repository server; ssh:// checks it strictly.
+	# The file ships a placeholder until the server's key exists; fail the
+	# build rather than install a known_hosts that trusts nothing.
+	if grep -q '^PLACEHOLDER-' ${FILESDIR}/ssh_known_hosts; then
+		msg_error "$pkgver: put the wignix.net host key in files/ssh_known_hosts\n"
+	fi
 	vinstall ${FILESDIR}/ssh_known_hosts 644 usr/share/xbps.d
 	echo "architecture=${XBPS_TARGET_MACHINE}" > \
 		${DESTDIR}/usr/share/xbps.d/xbps-arch.conf
