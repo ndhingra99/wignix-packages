@@ -1,3 +1,0 @@
-# The hdaps driver has no DMI alias, so udev loads it on ThinkPads by hand;
-# models without the sensor refuse the module and nothing else happens.
-ACTION=="add", SUBSYSTEM=="dmi", ATTR{product_version}=="ThinkPad*", RUN+="/usr/bin/modprobe -q hdaps"
