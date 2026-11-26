@@ -1,16 +1,19 @@
 # Template file for 'wignix-installer'
 pkgname=wignix-installer
 version=1
-revision=25
+revision=26
 archs="x86_64_core2 x86_64_sandy"
 depends="dialog cryptsetup coreutils util-linux e2fsprogs dosfstools xfsprogs xbps"
 short_desc="Menu-driven installer for this repository"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="BSD-2-Clause"
-homepage="https://wignix.net/repo/wignix-core2"
+homepage="https://github.com/ndhingra99/wignix-installer"
+_commit=815a20b9cef1a9704a6a6aec19eb836335146409
+distfiles="https://github.com/ndhingra99/wignix-installer/archive/${_commit}.tar.gz"
+checksum=5dcd6f2f1ddd3cbbf4c34365cbd559c372cf63c8f2be8c79f1211c6305c12781
 
 do_install() {
-	vbin ${FILESDIR}/wignix-installer wignix-installer
+	vbin wignix-installer
 	vsed -i -e "s/@@MKLIVE_VERSION@@/${pkgver}/" ${DESTDIR}/usr/bin/wignix-installer
-	vlicense ${FILESDIR}/COPYING
+	vlicense COPYING
 }
