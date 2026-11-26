@@ -1,0 +1,22 @@
+# Template file for 'dbus-sharp'
+# The 1.0 API line (0.7): what Banshee 2.9 and notify-sharp 3.0 are written against.
+pkgname=dbus-sharp
+version=0.7
+revision=2
+build_style=gnu-configure
+hostmakedepends="automake libtool pkg-config mono"
+makedepends="mono-devel"
+short_desc="D-Bus implementation for Mono (1.0 API)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://github.com/mono/dbus-sharp"
+distfiles="https://github.com/mono/dbus-sharp/archive/refs/tags/v${version}.tar.gz>${pkgname}-${version}.tar.gz"
+checksum=535360a164b62bd629f7ca7396a0dcfb143e05287ac2cc95ab4387bd81dd6d58
+nocross=yes
+lib32disabled=yes
+
+pre_configure() {
+	# mono 6 ships mcs only
+	sed -i 's/\bgmcs\b/mcs/g' configure.ac
+	autoreconf -fi
+}

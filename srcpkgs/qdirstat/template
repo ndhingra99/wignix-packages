@@ -1,0 +1,27 @@
+# Template file for 'qdirstat'
+pkgname=qdirstat
+version=2.0
+revision=1
+build_style=qmake
+hostmakedepends="qt6-base"
+makedepends="qt6-base-devel qt6-qt5compat-devel"
+short_desc="Qt-based directory statistics (KDirStat without any KDE)"
+maintainer="lemmi <lemmi@nerd2nerd.org>"
+license="GPL-2.0-only"
+homepage="https://github.com/shundhammer/qdirstat"
+changelog="https://github.com/shundhammer/qdirstat/releases"
+distfiles="https://github.com/shundhammer/qdirstat/archive/${version}.tar.gz"
+checksum=a0b2ba91caf68ec4ee7705d5063bc542ac8aea4d421451103245c69d272bf19f
+
+post_install() {
+	vman man/qdirstat.1
+}
+
+qdirstat-cache-writer_package() {
+	short_desc+=" - headless scanner"
+	depends="perl"
+	pkg_install() {
+		vmove usr/bin/qdirstat-cache-writer
+		vmove usr/share/man/man1/qdirstat-cache-writer.1.gz
+	}
+}

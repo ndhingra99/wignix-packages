@@ -1,0 +1,19 @@
+# Template file for 'gworkspace'
+pkgname=gworkspace
+version=1.1.0
+revision=1
+build_style=gnu-configure
+hostmakedepends="gnustep-make gcc-objc pkg-config"
+makedepends="gnustep-base-devel gnustep-gui-devel"
+depends="gnustep-back"
+short_desc="GNUstep workspace manager and file manager"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://www.gnustep.org/experience/GWorkspace.html"
+distfiles="https://ftp.gnustep.org/pub/gnustep/usr-apps/gworkspace-${version}.tar.gz"
+checksum=ce304eb558100082c8e44a334f3c8ee692a0946d8106bc1a66a5490b14ff3f3c
+nocross="objc doesn't get cross build at present within gcc"
+
+if [ -e /usr/share/GNUstep/Makefiles/GNUstep.sh ]; then
+	. /usr/share/GNUstep/Makefiles/GNUstep.sh
+fi

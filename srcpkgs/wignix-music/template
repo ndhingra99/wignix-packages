@@ -1,0 +1,37 @@
+# Template file for 'wignix-music'
+# Banshee 2.9.1 as it was left in 2014: GTK# 3, GStreamer 1.0, Mono.
+# Everything that needs a dead web service or a GNOME 2 library is off.
+pkgname=wignix-music
+version=2.9.1
+revision=1
+build_style=gnu-configure
+configure_args="--disable-static --disable-docs --disable-gnome --disable-webkit
+ --disable-youtube --disable-daap --disable-remote-audio --disable-appledevice
+ --enable-gst-native --disable-tests --disable-schemas-install --enable-mtp
+ --enable-gio --enable-gio-hardware --enable-release --with-vendor-build-id=WigNix"
+hostmakedepends="pkg-config intltool gettext mono gtk-sharp glib-devel"
+makedepends="mono-devel gtk-sharp gtk+3-devel glib-devel libxml2-devel sqlite-devel
+ gstreamer1-devel gst-plugins-base1-devel libmtp-devel libgudev-devel
+ dbus-sharp dbus-sharp-glib mono-addins taglib-sharp notify-sharp gudev-sharp"
+depends="mono gtk-sharp dbus-sharp dbus-sharp-glib mono-addins taglib-sharp
+ notify-sharp gudev-sharp gst-plugins-good1 gst-plugins-bad1 gst-plugins-ugly1
+ gst-libav sqlite"
+short_desc="WigNix music player (Banshee 2.9.1)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://bansheemediaplayer.github.io/"
+distfiles="https://download.gnome.org/sources/banshee/2.9/banshee-${version}.tar.xz"
+checksum=35d41f9632b93da742440ac2bce4e3dbac7049b4c9b56348ba7eb18afe60276d
+nocross=yes
+lib32disabled=yes
+
+pre_configure() {
+	# mono 6 ships mcs only and keeps its assemblies under mono/4.5; the
+	# shipped configure script is patched in place
+	sed -i 's/\bgmcs\b/mcs/g; s/\bdmcs\b/mcs/g; s|/mono/2\.0/|/mono/4.5/|g' configure build/m4/shamrock/mono.m4
+}
+
+post_install() {
+	ln -s banshee ${DESTDIR}/usr/bin/wignix-music
+	sed -i 's/^Name=.*/Name=WigNix Music/' ${DESTDIR}/usr/share/applications/banshee.desktop
+}
