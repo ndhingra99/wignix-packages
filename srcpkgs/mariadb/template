@@ -72,6 +72,15 @@ fi
 CFLAGS="-D_LARGEFILE64_SOURCE"
 CXXFLAGS="-D_LARGEFILE64_SOURCE"
 
+post_patch() {
+	# xbps-src hands cmake CMAKE_SYSTEM_PROCESSOR=generic for i586; the
+	# x86 crc32 sources (runtime dispatched) are needed there as on i686
+	if [ "$XBPS_TARGET_MACHINE" = "i586" ]; then
+		vsed -i mysys/CMakeLists.txt \
+			-e 's/x86_64|amd64|i386|i686/&|generic/'
+	fi
+}
+
 do_check() {
 	cd build
 	if [ "$XBPS_CHECK_PKGS" = full ]; then

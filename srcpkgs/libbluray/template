@@ -20,7 +20,7 @@ case "$XBPS_TARGET_MACHINE" in
 esac
 
 pre_configure() {
-	. /etc/profile.d/jdk.sh
+	if [ -r /etc/profile.d/jdk.sh ]; then . /etc/profile.d/jdk.sh; fi
 }
 
 pre_build() {

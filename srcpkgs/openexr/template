@@ -20,6 +20,12 @@ else
 	configure_args+=" -DBUILD_TESTING=OFF"
 fi
 
+if [ "$XBPS_TARGET_MACHINE" = "i586" ]; then
+	# the bundled OpenJPH builds its *_sse.cpp files with -msse but they
+	# use SSE2 types, which only compiles where SSE2 is the baseline
+	configure_args+=" -DOJPH_DISABLE_SIMD=ON"
+fi
+
 if [ "$XBPS_LIBC" = "musl" ]; then
 	# See upstream:
 	# https://github.com/AcademySoftwareFoundation/openexr/issues/1556 (musl)

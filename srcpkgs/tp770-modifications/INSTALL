@@ -9,7 +9,7 @@ post)
 	if [ -f etc/default/grub ] && ! grep -q 'video=vesafb:ypan' etc/default/grub; then
 		sed -i "s|^GRUB_CMDLINE_LINUX_DEFAULT=\"|&${_opts} |" etc/default/grub
 		grep -q '^GRUB_GFXMODE=' etc/default/grub ||
-			echo 'GRUB_GFXMODE=1024x768x16' >> etc/default/grub
+			echo 'GRUB_GFXMODE=1024x768x16,auto' >> etc/default/grub
 		grep -q '^GRUB_GFXPAYLOAD_LINUX=' etc/default/grub ||
 			echo 'GRUB_GFXPAYLOAD_LINUX=keep' >> etc/default/grub
 		# A system that already has a grub.cfg gets it regenerated.
