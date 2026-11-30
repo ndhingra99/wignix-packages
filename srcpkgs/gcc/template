@@ -71,7 +71,7 @@ _have_gdc=yes
 _old_musl=no
 
 case "$XBPS_TARGET_MACHINE" in
-	i686*|x86_64*|ppc64le*) _have_libquadmath=yes ;;
+	i?86*|x86_64*|ppc64le*) _have_libquadmath=yes ;;
 esac
 
 # MIPS is untested and does not have go in crosstoolchains
@@ -133,6 +133,7 @@ if [ "$build_option_gnatboot" -o "$build_option_ada" -o "$build_option_bindist" 
 fi
 
 case "$XBPS_TARGET_MACHINE" in
+	i586) _triplet="i586-pc-linux-gnu";;
 	i686) _triplet="i686-pc-linux-gnu";;
 	i686-musl) _triplet="i686-linux-musl";;
 	x86_64) _triplet="x86_64-unknown-linux-gnu";;
@@ -176,7 +177,7 @@ else
 	subpackages+=" libsanitizer libsanitizer-devel"
 fi
 case "$XBPS_TARGET_MACHINE" in
-	i686*|x86_64*)
+	i?86*|x86_64*)
 		subpackages+=" libvtv libvtv-devel"
 		;;
 esac

@@ -39,6 +39,14 @@ case "$XBPS_TARGET_MACHINE" in
 		;;
 	ppc64*) build_options_default+=" vaapi vdpau";;
 	mips*) CFLAGS="-mnan=legacy";;
+	i586*)
+		# nasm: ffmpeg's x86 asm is runtime-CPU-dispatched (uses the Pentium's
+		# MMX; SSE/AVX stay dormant via --enable-runtime-cpudetect).
+		hostmakedepends+=" nasm"
+		# ALSA-only on Pentium-MMX: drop PulseAudio (pulls SSE-only
+		# webrtc-audio-processing). Disabled in ./configure below too.
+		makedepends="${makedepends/ pulseaudio-devel/}"
+		;;
 esac
 
 _apply_patch() {
@@ -81,6 +89,7 @@ do_configure() {
 
 	case "$XBPS_TARGET_MACHINE" in
 		ppc|ppc-musl) _args+=" --disable-altivec";;
+		i586*) _args+=" --disable-libpulse";;  # overrides --enable-libpulse below
 	esac
 
 	./configure --prefix=/usr --disable-debug --enable-gpl --enable-gnutls \
@@ -194,7 +203,7 @@ ffmpeg6-devel_package() {
 	conflicts="ffmpeg-devel"
 	replaces="ffmpeg-devel>=0"
 	case "$XBPS_TARGET_MACHINE" in
-		i686*)
+		i?86*)
 		# /usr/bin/strip: error: the input file '/destdir//ffmpeg-devel-4.4.4/usr/lib/libavfilter.a(vf_atadenoise.o)' has no sections
 		nostrip_files="/usr/lib/libavfilter.a";;
 	esac

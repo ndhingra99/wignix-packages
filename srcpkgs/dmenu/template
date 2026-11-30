@@ -1,14 +1,15 @@
 # Template file for 'dmenu'
 pkgname=dmenu
 version=5.4
-revision=1
+revision=2
+_commit=ad974906372716ea400e01833a83422a26ec8ff3
 makedepends="libXinerama-devel libXft-devel freetype-devel"
 short_desc="Generic menu for X"
-maintainer="Leah Neukirchen <leah@vuxu.org>"
+maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT"
-homepage="https://tools.suckless.org/dmenu/"
-distfiles="https://dl.suckless.org/tools/${pkgname}-${version}.tar.gz"
-checksum=8fbace2a0847aa80fe861066b118252dcc7b4ca0a0a8f3a93af02da8fb6cd453
+homepage="https://github.com/ndhingra99/wignix-dmenu"
+distfiles="https://github.com/ndhingra99/wignix-dmenu/archive/${_commit}.tar.gz"
+checksum=f0917414a265984348c8f339a3ffa9783d276c0e134c58b4cec2f562e46f98cf
 
 post_patch() {
 	sed -i -e '/CFLAGS/{s/-Os//;s/=/+=/}' \
@@ -16,7 +17,6 @@ post_patch() {
 }
 
 do_build() {
-	[ -e ${FILESDIR}/config.h ] && cp ${FILESDIR}/config.h config.h
 	sed -i -e "s|^FREETYPEINC|#FREETYPEINC|g" \
 		-e "s|^X11INC|#X11INC|g" \
 		-e "s|^X11LIB|#X11LIB|g" config.mk

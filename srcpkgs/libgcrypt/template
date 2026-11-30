@@ -18,6 +18,9 @@ fi
 
 case "$XBPS_TARGET_MACHINE" in
 	ppcle*) configure_args+=" --disable-ppc-crypto-support";;
+	# i586/Pentium-MMX: no SSE -> disable x86 asm (its SIMD is CPUID-gated but
+	# we want it provably absent).
+	i586*) configure_args+=" --disable-asm";;
 esac
 
 post_configure() {

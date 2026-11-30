@@ -1,0 +1,21 @@
+# The 770's panel shows nothing in VGA text mode, so GRUB draws its menu in a
+# VESA mode and hands that mode to the kernel's vesafb console (ypan = fast
+# scrolling). The X driver maps the video memory through /dev/mem
+# (iomem=relaxed). The machine has no ACPI; apm=on lets the kernel talk to
+# the APM BIOS for suspend and resume.
+_opts="video=vesafb:ypan iomem=relaxed acpi=off apm=on"
+case "${ACTION}" in
+post)
+	if [ -f etc/default/grub ] && ! grep -q 'video=vesafb:ypan' etc/default/grub; then
+		sed -i "s|^GRUB_CMDLINE_LINUX_DEFAULT=\"|&${_opts} |" etc/default/grub
+		grep -q '^GRUB_GFXMODE=' etc/default/grub ||
+			echo 'GRUB_GFXMODE=1024x768x16' >> etc/default/grub
+		grep -q '^GRUB_GFXPAYLOAD_LINUX=' etc/default/grub ||
+			echo 'GRUB_GFXPAYLOAD_LINUX=keep' >> etc/default/grub
+		# A system that already has a grub.cfg gets it regenerated.
+		if [ -f boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+			update-grub >/dev/null 2>&1 || true
+		fi
+	fi
+	;;
+esac

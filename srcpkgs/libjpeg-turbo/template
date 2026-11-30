@@ -16,6 +16,12 @@ checksum=ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022
 provides="jpeg-8_1"
 replaces="jpeg>=0"
 
+# i586/Pentium-MMX has no SSE2; libjpeg-turbo's i386 SIMD requires SSE2,
+# so disable SIMD and use the C fallback.
+case "$XBPS_TARGET_MACHINE" in
+	i586*) configure_args+=" -DWITH_SIMD=0";;
+esac
+
 post_install() {
 	rm ${DESTDIR}/usr/share/doc/${pkgname}/LICENSE.md
 	vlicense LICENSE.md

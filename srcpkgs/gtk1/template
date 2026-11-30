@@ -1,0 +1,20 @@
+# Template file for 'gtk1'
+# Legacy GTK+ 1.2 runtime for XMMS (TinyCore i486 binaries, /usr/local -> /usr).
+pkgname=gtk1
+version=1.2.10
+revision=1
+archs="i586*"
+depends="glib1"
+short_desc="GTK+ 1.2 runtime libraries (legacy, for XMMS, TinyCore i486 binaries)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="LGPL-2.0-or-later"
+homepage="http://tinycorelinux.net"
+distfiles="http://tinycorelinux.net/16.x/x86/tcz/gtk1.tcz"
+checksum=9608e9e59391a997cfbaef22128ead5e0774e4aeb24c93b1ce0c0ba7f2a07df7
+hostmakedepends="squashfs-tools"
+nostrip=yes
+noverifyrdeps=yes
+noshlibprovides=yes
+create_wrksrc=yes
+do_extract() { unsquashfs -f -d "$wrksrc" $(find ${XBPS_SRCDISTDIR} -name 'gtk1.tcz'|head -1); }
+do_install() { vmkdir usr; cp -a ${wrksrc}/usr/local/. ${DESTDIR}/usr/; }

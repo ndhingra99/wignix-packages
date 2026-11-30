@@ -1,7 +1,7 @@
 # Template file for 'iptables'
 pkgname=iptables
 version=1.8.13
-revision=1
+revision=2
 build_style=gnu-configure
 configure_args="--enable-libipq --enable-shared --enable-devel --enable-bpf-compiler"
 hostmakedepends="pkg-config flex"
@@ -22,6 +22,8 @@ alternatives="
  iptables:iptables-restore:/usr/bin/xtables-legacy-multi
  iptables:iptables-save:/usr/bin/xtables-legacy-multi"
 make_check=no #/etc/ethertypes is missing
+# The default rulesets below are loaded by the iptables/ip6tables services.
+conf_files="/etc/iptables/iptables.rules /etc/iptables/ip6tables.rules"
 
 pre_build() {
 	rm include/linux/types.h
@@ -33,9 +35,12 @@ post_install() {
 	vinstall ${FILESDIR}/iptables-flush.scripts 755 usr/libexec iptables-flush
 
 	# Configuration files and rules.
-	for f in empty.rules simple_firewall.rules; do
+	for f in empty.rules simple_firewall.rules iptables.rules ip6tables.rules; do
 		vinstall ${FILESDIR}/${f} 644 etc/iptables
 	done
+	# Default host policy: drop in, allow out, drop forward; forwarding itself
+	# stays on so the FORWARD chain is what governs routing.
+	vinstall ${FILESDIR}/ip-forward.conf 644 usr/lib/sysctl.d 60-ip-forward.conf
 	for f in filter mangle nat raw security; do
 		vinstall ${FILESDIR}/empty-${f}.rules 644 \
 			var/lib/iptables empty-${f}.rules

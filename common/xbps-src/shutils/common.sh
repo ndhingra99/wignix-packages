@@ -335,6 +335,7 @@ get_endian() {
         armv5tel) echo "le";;
         armv6l)   echo "le";;
         armv7l)   echo "le";;
+        i586)     echo "le";;
         i686)     echo "le";;
         mipsel*)  echo "le";;
         mips*)    echo "be";;
@@ -363,6 +364,7 @@ get_wordsize() {
         armv5tel) echo "32";;
         armv6l)   echo "32";;
         armv7l)   echo "32";;
+        i586)     echo "32";;
         i686)     echo "32";;
         mipsel*)  echo "32";;
         mips*)    echo "32";;

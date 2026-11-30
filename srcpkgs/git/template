@@ -108,7 +108,10 @@ git-scalar_package() {
 }
 
 git-cvs_package() {
-	depends="${sourcepkg}>=${version}_${revision} cvs cvsps2 perl-DBD-SQLite"
+	# i586: cvs/cvsps2 don't cross-build (cvs's autoreconf'd configure has an
+	# AC_RUN_IFELSE with no cross fallback). Ship the git-cvs* scripts but make
+	# the CVS tools an optional manual install instead of a hard dep.
+	depends="${sourcepkg}>=${version}_${revision}"
 	short_desc+=" - CVS support"
 	pkg_install() {
 		vmove usr/bin/git-cvsserver
@@ -123,7 +126,9 @@ git-cvs_package() {
 }
 
 git-svn_package() {
-	depends="${sourcepkg}>=${version}_${revision} subversion-perl perl-Term-ReadKey"
+	# i586: subversion-perl pulls subversion, another cross-build pain. Ship the
+	# git-svn script; the SVN tools become an optional manual install.
+	depends="${sourcepkg}>=${version}_${revision}"
 	short_desc+=" - Subversion support"
 	pkg_install() {
 		vmove "usr/share/perl5/vendor_perl/Git/SVN*"

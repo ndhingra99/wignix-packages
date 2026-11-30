@@ -1,17 +1,18 @@
 # Template file for 'dwm'
 pkgname=dwm
 version=6.8
-revision=1
+revision=2
+_commit=5897a08674bd60d6fa1de2706faa11b1124c1061
 makedepends="libXinerama-devel libXft-devel freetype-devel"
+depends="st dmenu slstatus terminus-font"
 short_desc="Dynamic window manager for X"
-maintainer="Orphaned <orphan@voidlinux.org>"
+maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT"
-homepage="https://dwm.suckless.org"
-distfiles="https://dl.suckless.org/dwm/dwm-${version}.tar.gz"
-checksum=bcf540589ad174d4073f4efa658828411e2f5ba63196cfaf6b71363700f590b7
+homepage="https://github.com/ndhingra99/wignix-dwm"
+distfiles="https://github.com/ndhingra99/wignix-dwm/archive/${_commit}.tar.gz"
+checksum=170c984b80708e7a0ba270d5fd2756e45dcea69f249ad7774f311bc870b92b2b
 
 do_build() {
-	[ -e ${FILESDIR}/config.h ] && cp ${FILESDIR}/config.h config.h
 	vsed -e "/CFLAGS/s|\${CPPFLAGS}|& $CFLAGS|g" -i config.mk
 	make CC=$CC INCS="-I. -I${XBPS_CROSS_BASE}/usr/include/freetype2" LIBS="-lX11 -lXinerama -lXft -lfontconfig"
 }
@@ -20,5 +21,7 @@ do_install() {
 	make PREFIX=/usr DESTDIR=$DESTDIR install
 	vinstall README 644 usr/share/doc/$pkgname
 	vinstall ${FILESDIR}/dwm.desktop 644 usr/share/xsessions
+	# New users start the status text and the window manager from startx.
+	vinstall ${FILESDIR}/xinitrc 755 etc/skel .xinitrc
 	vlicense LICENSE
 }

@@ -6,5 +6,10 @@
 hook() {
 	[ -z "$CROSS_BUILD" ] && return
 	vmkdir usr/${XBPS_CROSS_TRIPLET}
+	# Some packages (e.g. ffmpeg6-devel) leave a real usr/<triplet>/usr dir in
+	# their destdir, which blocks the symlink ("cannot overwrite directory").
+	# Clear it first. Safe: it's scoped to this package's own destdir, and any
+	# package where this dir exists fails the bare `ln` today regardless.
+	rm -rf "${PKGDESTDIR}/usr/${XBPS_CROSS_TRIPLET}/usr"
 	ln -sf ".." "${PKGDESTDIR}/usr/${XBPS_CROSS_TRIPLET}/usr"
 }

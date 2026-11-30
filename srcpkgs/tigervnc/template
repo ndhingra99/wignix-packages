@@ -13,6 +13,15 @@ makedepends="fltk-devel zlib-devel libXtst-devel libjpeg-turbo-devel
  gnutls-devel libdrm-devel libxshmfence-devel pam-devel xkbcomp libxcvt-devel
  nettle-devel ffmpeg6-devel"
 depends="perl xauth xkeyboard-config"
+
+# i586/Pentium-MMX: operator uses Tight encoding only (libvirt VM). Drop the
+# H.264 feature so ffmpeg6 -> pulseaudio -> webrtc(SSE) never enters the build.
+case "$XBPS_TARGET_MACHINE" in
+	i586*)
+		configure_args="-DENABLE_H264=off"
+		makedepends="${makedepends/ ffmpeg6-devel/}"
+		;;
+esac
 short_desc="High performance, multi-platform VNC client and server"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later"

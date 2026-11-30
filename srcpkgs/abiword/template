@@ -22,9 +22,16 @@ checksum=7c490e46f0a6143f84d5c7e3fed246f34486ad70cd55f162c792827607cd7e9a
 make_check=no # tests stuck in CI
 
 build_options="goffice champlain"
-build_options_default="goffice champlain"
+# i586 port: drop both embeds. champlain pulls clutter/cogl (GL-heavy, pointless
+# on a 2MB-VRAM softpipe box); goffice is just chart embedding -- keep AbiWord a
+# lean word processor. (goffice itself is still built, for gnumeric.)
+build_options_default=""
 
-CXXFLAGS="-std=c++11"
+# abiword 3.0.5 (2017) + its bundled goffice subset vs gcc14: the implicit-int/
+# implicit-func/incompatible-pointer/int-conversion classes are hard errors now.
+# Downgrade them so this old code still builds.
+CFLAGS="-Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=int-conversion"
+CXXFLAGS="-std=c++11 -fpermissive -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration -Wno-error=int-conversion"
 
 pre_configure() {
 	./autogen-common.sh

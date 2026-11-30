@@ -16,7 +16,7 @@ changelog="https://git.savannah.gnu.org/cgit/grub.git/plain/NEWS"
 distfiles="${GNU_SITE}/grub/grub-${version}.tar.xz"
 checksum=f3c97391f7c4eaa677a78e090c7e97e6dc47b16f655f04683ebd37bef7fe0faa
 
-archs="i686* x86_64* aarch64* ppc ppc-musl ppc64*"
+archs="i586* i686* x86_64* aarch64* ppc ppc-musl ppc64*"
 nopie=yes
 
 subpackages="grub-utils"
@@ -34,6 +34,12 @@ case "$XBPS_TARGET_MACHINE" in
 		_NATIVE_PLATFORM=pc
 		_SUPPLEMENTARY_BUILDS="i386-efi x86_64-efi i386-coreboot i386-xen"
 		subpackages+=" grub-i386-efi grub-x86_64-efi grub-i386-coreboot grub-xen"
+		;;
+	i586*)
+		# Pentium-MMX laptops are BIOS-only: build just the i386-pc target.
+		CFLAGS="-D_FILE_OFFSET_BITS=64"
+		configure_args+=" ac_cv_sizeof_off_t=8"
+		_NATIVE_PLATFORM=pc
 		;;
 	aarch64*)
 		_NATIVE_PLATFORM=efi

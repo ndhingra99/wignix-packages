@@ -23,7 +23,14 @@ build_options_default="gles opengl pulseaudio sndio vulkan wayland x11"
 
 case "$XBPS_TARGET_MACHINE" in
 	ppcle*) ;;
+	i586*) ;;  # ALSA-only on Pentium-MMX: no pipewire (and no pulse, below)
 	*) build_options_default+=" pipewire";;
+esac
+
+# i586/Pentium-MMX: ALSA-only — drop PulseAudio (pulls webrtc-audio-processing,
+# which is SSE-only) per the port's audio decision.
+case "$XBPS_TARGET_MACHINE" in
+	i586*) build_options_default="${build_options_default/ pulseaudio/}";;
 esac
 
 case "$XBPS_TARGET_MACHINE" in
@@ -31,6 +38,8 @@ case "$XBPS_TARGET_MACHINE" in
 	ppc*) configure_args+=" -DSDL_ALTIVEC=OFF";;
 	# SDL detects SSE3 on i686, which is above our support target
 	i686*) configure_args+=" -DSDL_SSE3=OFF";;
+	# i586/Pentium-MMX has no SSE at all
+	i586*) configure_args+=" -DSDL_SSE=OFF -DSDL_SSE2=OFF -DSDL_SSE3=OFF";;
 	*) ;;
 esac
 

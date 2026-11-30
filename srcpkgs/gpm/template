@@ -12,7 +12,8 @@ homepage="https://www.nico.schottelius.org/software/gpm/"
 distfiles="https://www.nico.schottelius.org/software/gpm/archives/gpm-${version}.tar.lzma"
 checksum=a955053b36556ffa7c628ce18fd6de7d625966573fa412fb08869533d8f7385c
 
-CFLAGS="-fcommon"
+# gnu17: gpm.h declares `int Gpm_Wgetch();`, a zero-argument prototype in C23.
+CFLAGS="-fcommon -std=gnu17"
 
 pre_configure() {
 	./autogen.sh

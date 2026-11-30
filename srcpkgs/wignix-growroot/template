@@ -1,0 +1,13 @@
+# Template file for 'wignix-growroot'
+pkgname=wignix-growroot
+version=1
+revision=1
+depends="util-linux e2fsprogs"
+short_desc="Grows the root partition and filesystem to the whole drive on first boot"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net"
+
+do_install() {
+	vinstall ${FILESDIR}/04-wignix-growroot.sh 644 etc/runit/core-services
+}

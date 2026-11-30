@@ -10,7 +10,8 @@ maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later"
 homepage="http://cdrdao.sourceforge.net/"
 changelog="https://cdrdao.sourceforge.net/changelog.html"
-distfiles="${SOURCEFORGE_SITE}/cdrdao/${version}/cdrdao-${version}.tar.bz2"
+# SourceForge mirror unreliable for this old release; use Void's source mirror
+distfiles="https://sources.voidlinux.org/cdrdao-${version}/cdrdao-${version}.tar.bz2"
 checksum=d19b67c853c5dba2406afaab6cd788e77f35eebe634cac4679528477c7be01b6
 
 pre_build() {

@@ -1,0 +1,47 @@
+# Template file for 'pcmciautils'
+# Userspace for the in-kernel PCMCIA subsystem: pccardctl (insert/eject/info),
+# lspcmcia, and the udev pcmcia-socket-startup helper. The old pcmcia-cs/cardmgr
+# is 2.4-kernel only; this is the modern (2.6+) toolset. Dropped from Void's tree,
+# rebuilt from kernel.org source for the i586/ThinkPad-770 port.
+pkgname=pcmciautils
+version=018
+revision=1
+archs="i586*"
+hostmakedepends="flex byacc"
+makedepends="libsysfs-devel"
+short_desc="Utilities for the Linux kernel PCMCIA subsystem (pccardctl, lspcmcia)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-only"
+homepage="https://www.kernel.org/pub/linux/utils/kernel/pcmcia/"
+distfiles="https://mirrors.edge.kernel.org/pub/linux/utils/kernel/pcmcia/pcmciautils-${version}.tar.xz"
+checksum=57c27be8f04ef4d535bcfa988567316cc57659fe69068327486dab53791e6558
+conf_files="/etc/pcmcia/config.opts"
+
+pre_build() {
+	# Pre-generate the config.opts parser so flex/byacc run once, up front, with
+	# no chance of a parallel/cross build-ordering race against the .h it emits.
+	( cd src
+	  byacc -d yacc_config.y && mv y.tab.c yacc_config.c && mv y.tab.h yacc_config.h
+	  flex -t lex_config.l > lex_config.c )
+}
+
+# This Makefile derives its toolchain from a CROSS prefix (CC=$(CROSS)gcc) and
+# links with LD=gcc -- override each tool with the xbps cross tools. Do NOT
+# override CFLAGS (the Makefile appends -DPCMCIAUTILS_VERSION/-Isrc/-D_GNU_SOURCE
+# to it); fold our flags into CPPFLAGS, which the compile rule also honors.
+# V=true drops the ccdv quiet-wrapper.
+_pcmu_make() {
+	make CROSS= "CC=$CC" "LD=$CC" "AR=$AR" "RANLIB=$RANLIB" "STRIP=$STRIP" \
+		HOSTCC=gcc LEX=flex YACC=byacc \
+		"CPPFLAGS=$CPPFLAGS $CFLAGS" "LDFLAGS=$LDFLAGS" \
+		V=true UDEV=true STATIC=false "$@"
+}
+do_build() {
+	_pcmu_make
+}
+do_install() {
+	# /sbin + /lib/udev -> /usr for usrmerge
+	_pcmu_make DESTDIR="$DESTDIR" \
+		sbindir=/usr/bin udevdir=/usr/lib/udev mandir=/usr/share/man etcdir=/etc \
+		install
+}

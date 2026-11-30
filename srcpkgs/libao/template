@@ -14,6 +14,16 @@ homepage="https://xiph.org/ao/"
 distfiles="https://github.com/xiph/libao/archive/${version}.tar.gz"
 checksum=df8a6d0e238feeccb26a783e778716fb41a801536fe7b6fce068e313c0e2bf4d
 
+# i586/Pentium-MMX: ALSA-only. Drop the PulseAudio backend so the heavy
+# PulseAudio + webrtc-audio-processing (SSE-only) chain never enters the build.
+case "$XBPS_TARGET_MACHINE" in
+	i586*)
+		makedepends="alsa-lib-devel sndio-devel"
+		configure_args+=" --disable-pulse"
+		subpackages="libao-devel libao-sndio"
+		;;
+esac
+
 pre_configure() {
 	autoreconf -fi
 }

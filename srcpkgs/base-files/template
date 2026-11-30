@@ -1,7 +1,7 @@
 # Template file for 'base-files'
 pkgname=base-files
 version=0.146
-revision=1
+revision=4
 bootstrap=yes
 depends="xbps-triggers"
 short_desc="Void Linux base system files"
@@ -81,10 +81,12 @@ do_install() {
 	vmkdir usr/share/licenses
 	install -m644 ${FILESDIR}/licenses/* ${DESTDIR}/usr/share/licenses
 
-	# vkpurge
+	# vkpurge, run daily and after every kernel install: /boot is small
 	vbin ${FILESDIR}/vkpurge
 	vman ${FILESDIR}/vkpurge.8
 	vcompletion "${FILESDIR}"/_vkpurge zsh vkpurge
+	vinstall ${FILESDIR}/vkpurge.cron 755 etc/cron.daily vkpurge
+	vinstall ${FILESDIR}/60-vkpurge.postinst 755 etc/kernel.d/post-install 60-vkpurge
 
 	vbin ${FILESDIR}/lsb_release
 

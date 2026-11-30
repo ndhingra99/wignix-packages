@@ -1,0 +1,17 @@
+# Template file for 'tp770-modifications'
+pkgname=tp770-modifications
+version=1
+revision=1
+archs="i586"
+# grub: INSTALL edits /etc/default/grub, so it must already be there.
+depends="alsa-utils grub xf86-video-trident"
+short_desc="ThinkPad 770 tuning: CS4232 audio, framebuffer console, APM"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net"
+
+do_install() {
+	# xbps does not allow /etc/modprobe.d in a package.
+	vinstall ${FILESDIR}/snd-cs4236.conf 644 usr/lib/modprobe.d
+	vinstall ${FILESDIR}/99-tp770-audio.sh 644 etc/runit/core-services
+}

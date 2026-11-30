@@ -24,15 +24,15 @@ pre_configure() {
 }
 
 pre_build() {
-	. /etc/profile.d/jdk.sh
+	if [ -r /etc/profile.d/jdk.sh ]; then . /etc/profile.d/jdk.sh; fi
 }
 
 pre_check() {
-	. /etc/profile.d/jdk.sh
+	if [ -r /etc/profile.d/jdk.sh ]; then . /etc/profile.d/jdk.sh; fi
 }
 
 pre_install() {
-	. /etc/profile.d/jdk.sh
+	if [ -r /etc/profile.d/jdk.sh ]; then . /etc/profile.d/jdk.sh; fi
 }
 
 libbluray-devel_package() {

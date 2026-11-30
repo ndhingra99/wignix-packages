@@ -1,0 +1,35 @@
+# Template file for 'xmms'
+# XMMS 1.2.11 -- classic audio player for the i586 port (period-correct for a
+# Pentium). TinyCore i486 binaries, repacked: relocate /usr/local -> /usr and
+# binary-patch the compiled-in plugin/data dirs. CD audio works (cdaudio plugin
+# uses kernel ioctls); input plugins dlopen our native alsa-lib/libvorbis/libmpg123.
+pkgname=xmms
+version=1.2.11
+revision=1
+archs="i586*"
+depends="gtk1 alsa-lib libvorbis libmpg123 libICE libSM libXext"
+short_desc="X MultiMedia System -- classic audio player (TinyCore i486 binaries)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="http://tinycorelinux.net"
+distfiles="http://tinycorelinux.net/16.x/x86/tcz/xmms.tcz"
+checksum=ec228490990183a01187a977a34af39057f6d7a6d465b0877f76867a8eaf1836
+hostmakedepends="squashfs-tools perl"
+nostrip=yes
+noverifyrdeps=yes
+noshlibprovides=yes
+create_wrksrc=yes
+do_extract() { unsquashfs -f -d "$wrksrc" $(find ${XBPS_SRCDISTDIR} -name 'xmms.tcz'|head -1); }
+do_install() {
+	vmkdir usr
+	cp -a ${wrksrc}/usr/local/. ${DESTDIR}/usr/
+	# plugin/data dirs are compiled in as /usr/local/... -> patch to /usr/...
+	# (new path + NUL padding to keep the same byte length / file offsets)
+	perl -i -0777 -pe '
+	  s{/usr/local/lib/xmms\x00}{"/usr/lib/xmms"."\x00"x7}ge;
+	  s{/usr/local/share/xmms\x00}{"/usr/share/xmms"."\x00"x7}ge;
+	' ${DESTDIR}/usr/bin/xmms-bin
+	# the wrapper scripts + xmms-config are shell -> plain text /usr/local fix
+	sed -i 's,/usr/local,/usr,g' \
+		${DESTDIR}/usr/bin/xmms ${DESTDIR}/usr/bin/wmxmms ${DESTDIR}/usr/bin/xmms-config
+}

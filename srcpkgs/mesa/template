@@ -19,6 +19,19 @@ makedepends="elfutils-devel expat-devel libXdamage-devel
  libXrandr-devel libglvnd-devel libzstd-devel libxml2-devel lua54-devel
  libarchive-devel libXext-devel libpng-devel"
 depends="libglvnd"
+
+# i586/Pentium-MMX: no usable hardware gallium drivers, and llvmpipe needs
+# SSE2 (disabled below). Build software-only (softpipe) WITHOUT llvm — this
+# drops the entire LLVM dependency (and its cross-root install issues).
+case "$XBPS_TARGET_MACHINE" in
+	i586*)
+		configure_args="${configure_args/-Dllvm=enabled/-Dllvm=disabled}"
+		hostmakedepends="${hostmakedepends/ llvm${_llvmver}/}"
+		makedepends="${makedepends/ llvm${_llvmver}-devel/}"
+		# (blake3 SIMD is correctly disabled now that meson sees cpu_family=x86
+		# for i586 — see common/build-helper/meson.sh)
+		;;
+esac
 short_desc="Open source implementation of OpenGL and Vulkan"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="MIT, LGPL-2.1-or-later"
@@ -155,8 +168,9 @@ _vulkan_drivers=" -Dvulkan-drivers="
 
 # amd and nvidia drivers on all platforms except where it makes no sense
 # amd implicitly enables clover opencl, also enable hwdec and virgl too
+# (i586: software-only softpipe, none of these modern hw drivers apply)
 case "$XBPS_TARGET_MACHINE" in
-	armv5*|mips*) ;;
+	armv5*|mips*|i586*) ;;
 	*)
 		_have_nv=yes
 		_have_amd=yes

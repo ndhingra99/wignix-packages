@@ -9,7 +9,8 @@ short_desc="Library which allows access to Microsoft Word files"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later"
 homepage="http://wvware.sourceforge.net/"
-distfiles="http://www.abisource.com/downloads/wv/${version}/wv-${version}.tar.gz"
+# abisource.com download is dead -> Void distfiles mirror (same tarball/checksum)
+distfiles="https://sources.voidlinux.org/wv-${version}/wv-${version}.tar.gz"
 checksum=4c730d3b325c0785450dd3a043eeb53e1518598c4f41f155558385dd2635c19d
 
 libwv_package() {

@@ -1,0 +1,1360 @@
+ssh:// repositories: read files over SFTP through the system ssh client.
+
+  repository=ssh://[user@]host[:port]/path   (/~/path: login-directory relative)
+
+lib/fetch/ssh.c is a small SFTP v3 client (stat, open, pipelined reads,
+close) speaking over a socketpair to `ssh -s host sftp`. Under sudo/doas
+ssh runs as the invoking user, so their keys and ~/.ssh/config are used.
+Host keys are checked strictly against known_hosts plus
+/etc/xbps.d/ssh_known_hosts and /usr/share/xbps.d/ssh_known_hosts.
+ssh's output (server banner included) is shown only when connecting fails;
+an unauthorized key reports "<host> did not accept the SSH key of local
+user <name>". One session per host is reused for the whole run.
+No new build dependencies; openssh is needed at run time for ssh:// only.
+diff -ruN a/data/xbps.d.5 b/data/xbps.d.5
+--- a/data/xbps.d.5
++++ b/data/xbps.d.5
+@@ -118,7 +118,29 @@
+ .Bl -tag -compact -width repository=https://repo-default.voidlinux.org/current
+ .It Sy repository=https://repo-default.voidlinux.org/current
+ .It Sy repository=/hostdir/binpkgs
++.It Sy repository=ssh://repo@example.org:2222/current
+ .El
++.Pp
++.Em ssh://[user@]host[:port]/path
++repositories are read over SFTP with the system
++.Xr ssh 1
++client
++.Pq Ev XBPS_SSH No names another one .
++A path starting with
++.Pa /~/
++is relative to the login directory.
++When run through
++.Xr sudo 8
++or
++.Xr doas 1 ,
++ssh runs as the invoking user, so that user's keys and
++.Pa ~/.ssh/config
++are used; otherwise it runs as the current user.
++Host keys are checked strictly against the user's known_hosts,
++.Pa /etc/xbps.d/ssh_known_hosts ,
++.Pa /usr/share/xbps.d/ssh_known_hosts
++and
++.Pa /etc/ssh/ssh_known_hosts .
+ .It Sy rootdir=path
+ Sets the default root directory.
+ .It Sy staging=true|false
+diff -ruN a/lib/Makefile b/lib/Makefile
+--- a/lib/Makefile
++++ b/lib/Makefile
+@@ -23,7 +23,7 @@
+ 
+ # libfetch
+ LIBFETCH_OBJS = fetch/common.o fetch/fetch.o fetch/file.o
+-LIBFETCH_OBJS += fetch/ftp.o fetch/http.o
++LIBFETCH_OBJS += fetch/ftp.o fetch/http.o fetch/ssh.o
+ LIBFETCH_CPPFLAGS = -DFTP_COMBINE_CWDS -DINET6 -DWITH_SSL
+ ifdef HAVE_VISIBILITY
+ LIBFETCH_CFLAGS= -fvisibility=hidden
+diff -ruN a/lib/fetch/common.c b/lib/fetch/common.c
+--- a/lib/fetch/common.c
++++ b/lib/fetch/common.c
+@@ -800,6 +800,7 @@
+ 		connection_cache = conn->next_cached;
+ 		(*conn->cache_close)(conn);
+ 	}
++	fetch_ssh_cache_close();
+ }
+ 
+ /*
+diff -ruN a/lib/fetch/common.h b/lib/fetch/common.h
+--- a/lib/fetch/common.h
++++ b/lib/fetch/common.h
+@@ -123,6 +123,7 @@
+ int		 fetch_bind(int, int, const char *);
+ conn_t		*fetch_cache_get(const struct url *, int);
+ void		 fetch_cache_put(conn_t *, int (*)(conn_t *));
++void		 fetch_ssh_cache_close(void);
+ int		 fetch_socks5(conn_t *, struct url *, struct url *, int);
+ conn_t		*fetch_connect(struct url *, int, int);
+ conn_t		*fetch_reopen(int);
+diff -ruN a/lib/fetch/fetch.c b/lib/fetch/fetch.c
+--- a/lib/fetch/fetch.c
++++ b/lib/fetch/fetch.c
+@@ -90,6 +90,8 @@
+ 		return (fetchXGetHTTP(URL, us, flags));
+ 	else if (strcasecmp(URL->scheme, SCHEME_HTTPS) == 0)
+ 		return (fetchXGetHTTP(URL, us, flags));
++	else if (strcasecmp(URL->scheme, SCHEME_SSH) == 0)
++		return (fetchXGetSSH(URL, us, flags));
+ 	url_seterr(URL_BAD_SCHEME);
+ 	return (NULL);
+ }
+@@ -120,6 +122,8 @@
+ 		return (fetchPutHTTP(URL, flags));
+ 	else if (strcasecmp(URL->scheme, SCHEME_HTTPS) == 0)
+ 		return (fetchPutHTTP(URL, flags));
++	else if (strcasecmp(URL->scheme, SCHEME_SSH) == 0)
++		return (fetchPutSSH(URL, flags));
+ 	url_seterr(URL_BAD_SCHEME);
+ 	return (NULL);
+ }
+@@ -144,6 +148,8 @@
+ 		return (fetchStatHTTP(URL, us, flags));
+ 	else if (strcasecmp(URL->scheme, SCHEME_HTTPS) == 0)
+ 		return (fetchStatHTTP(URL, us, flags));
++	else if (strcasecmp(URL->scheme, SCHEME_SSH) == 0)
++		return (fetchStatSSH(URL, us, flags));
+ 	url_seterr(URL_BAD_SCHEME);
+ 	return (-1);
+ }
+@@ -165,6 +171,8 @@
+ 		return (fetchListHTTP(ue, URL, pattern, flags));
+ 	else if (strcasecmp(URL->scheme, SCHEME_HTTPS) == 0)
+ 		return (fetchListHTTP(ue, URL, pattern, flags));
++	else if (strcasecmp(URL->scheme, SCHEME_SSH) == 0)
++		return (fetchListSSH(ue, URL, pattern, flags));
+ 	url_seterr(URL_BAD_SCHEME);
+ 	return -1;
+ }
+@@ -464,6 +472,17 @@
+ 		URL += 2;
+ 		goto find_user;			
+ 	}
++	if (strncmp(URL, "ssh:", 4) == 0) {
++		pre_quoted = 1;
++		strcpy(u->scheme, SCHEME_SSH);
++		URL += 4;
++		if (URL[0] != '/' || URL[1] != '/') {
++			url_seterr(URL_MALFORMED);
++			goto ouch;
++		}
++		URL += 2;
++		goto find_user;
++	}
+ 	if (strncmp(URL, "socks5:", 7) == 0) {
+ 		pre_quoted = 1;
+ 		strcpy(u->scheme, SCHEME_SOCKS5);
+diff -ruN a/lib/fetch/fetch.h b/lib/fetch/fetch.h
+--- a/lib/fetch/fetch.h
++++ b/lib/fetch/fetch.h
+@@ -73,6 +73,7 @@
+ #define SCHEME_HTTPS	"https"
+ #define SCHEME_FILE	"file"
+ #define SCHEME_SOCKS5	"socks5"
++#define SCHEME_SSH	"ssh"
+ 
+ /* Error codes */
+ #define	FETCH_ABORT	 1
+@@ -120,6 +121,14 @@
+ int		 fetchListHTTP(struct url_list *, struct url *, const char *,
+ 		    const char *);
+ 
++/* SSH-specific functions (SFTP through the system ssh client) */
++fetchIO		*fetchXGetSSH(struct url *, struct url_stat *, const char *);
++fetchIO		*fetchGetSSH(struct url *, const char *);
++fetchIO		*fetchPutSSH(struct url *, const char *);
++int		 fetchStatSSH(struct url *, struct url_stat *, const char *);
++int		 fetchListSSH(struct url_list *, struct url *, const char *,
++		    const char *);
++
+ /* FTP-specific functions */
+ fetchIO		*fetchXGetFTP(struct url *, struct url_stat *, const char *);
+ fetchIO		*fetchGetFTP(struct url *, const char *);
+diff -ruN a/lib/fetch/ssh.c b/lib/fetch/ssh.c
+--- a/lib/fetch/ssh.c
++++ b/lib/fetch/ssh.c
+@@ -0,0 +1,1180 @@
++/*-
++ * Copyright (c) 2026 Neel Dhingra
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
++ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++ * IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
++ * ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE
++ * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
++ * OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
++ * HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
++ * LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
++ * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
++ * SUCH DAMAGE.
++ */
++
++/*
++ * ssh:// transport.  Files are read over SFTP (protocol version 3) through
++ * the system ssh client, so any SSH server with an sftp subsystem can host
++ * a repository:
++ *
++ *	ssh://[user@]host[:port]/absolute/path
++ *	ssh://[user@]host[:port]/~/path		(relative to the login directory)
++ *
++ * The ssh client runs as the user who invoked sudo or doas (SUDO_UID,
++ * DOAS_USER) and otherwise as the current user, so that user's keys, agent
++ * and ~/.ssh/config are used.  Host keys are checked strictly against the
++ * user's known_hosts and the system-wide files listed in KNOWN_HOSTS.
++ * XBPS_SSH names a different ssh binary.
++ *
++ * ssh's messages (including any server banner) are held back and only
++ * printed when a connection fails.  An idle session per user/host/port is
++ * kept for the next file until fetchConnectionCacheClose().
++ */
++
++#include "compat.h"
++
++#include <sys/types.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/syscall.h>
++#include <sys/wait.h>
++#include <dirent.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <grp.h>
++#include <pwd.h>
++#include <signal.h>
++#include <stdarg.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++#include "fetch.h"
++#include "common.h"
++
++#ifndef XBPS_SYSCONF_PATH
++#define XBPS_SYSCONF_PATH	"/etc/xbps.d"
++#endif
++#ifndef XBPS_SYSDEFCONF_PATH
++#define XBPS_SYSDEFCONF_PATH	"/usr/share/xbps.d"
++#endif
++
++#define KNOWN_HOSTS	XBPS_SYSCONF_PATH "/ssh_known_hosts " \
++			XBPS_SYSDEFCONF_PATH "/ssh_known_hosts " \
++			"/etc/ssh/ssh_known_hosts /etc/ssh/ssh_known_hosts2"
++
++#define SSH_FXP_INIT		1
++#define SSH_FXP_VERSION		2
++#define SSH_FXP_OPEN		3
++#define SSH_FXP_CLOSE		4
++#define SSH_FXP_READ		5
++#define SSH_FXP_STAT		17
++#define SSH_FXP_STATUS		101
++#define SSH_FXP_HANDLE		102
++#define SSH_FXP_DATA		103
++#define SSH_FXP_ATTRS		105
++
++#define SSH_FX_OK		0
++#define SSH_FX_EOF		1
++#define SSH_FX_NO_SUCH_FILE	2
++#define SSH_FX_PERMISSION_DENIED 3
++
++#define ATTR_SIZE		0x00000001U
++#define ATTR_UIDGID		0x00000002U
++#define ATTR_PERMISSIONS	0x00000004U
++#define ATTR_ACMODTIME		0x00000008U
++#define ATTR_EXTENDED		0x80000000U
++
++#define SSH_FXF_READ		0x00000001U
++
++#define SFTP_CHUNK		32768
++#define SFTP_WINDOW		16
++#define SFTP_MAX_PACKET		(256 * 1024)
++#define SFTP_MAX_HANDLE		256
++#define SFTP_MAX_PATH		4096
++#define ERRLOG_MAX		8192
++
++struct ssh_session {
++	struct ssh_session *next;
++	char		 user[URL_USERLEN + 1];
++	char		 host[URL_HOSTLEN + 1];
++	int		 port;
++	int		 fd;		/* socket to ssh's stdin/stdout */
++	int		 errfd;		/* ssh's stderr (unlinked temp file) */
++	pid_t		 pid;
++	int		 busy;
++	int		 dead;
++	uint32_t	 next_id;
++	unsigned char	*pkt;		/* last packet: type byte + payload */
++	size_t		 pktlen;
++	size_t		 pktcap;
++};
++
++struct ssh_file {
++	struct ssh_session *s;
++	unsigned char	 handle[SFTP_MAX_HANDLE];
++	size_t		 hlen;
++	off_t		 size;
++	off_t		 next;		/* offset of the next READ to send */
++	struct {
++		uint32_t id;
++		off_t	 off;
++		uint32_t len;
++	}		 q[SFTP_WINDOW];
++	int		 qhead, qn;
++	unsigned char	 buf[SFTP_CHUNK];
++	size_t		 bpos, blen;
++	int		 eof, err;
++};
++
++struct obuf {
++	unsigned char	 b[64 + SFTP_MAX_PATH + SFTP_MAX_HANDLE];
++	size_t		 n;
++	int		 over;
++};
++
++struct ibuf {
++	const unsigned char *p;
++	size_t		 left;
++	int		 bad;
++};
++
++struct ssh_target {
++	uid_t		 uid;
++	gid_t		 gid;
++	char		 name[64];
++	char		 home[1024];
++};
++
++static struct ssh_session *ssh_sessions;
++
++static void
++ssh_seterr(int code, const char *fmt, ...)
++{
++	va_list ap;
++
++	fetchLastErrCode = code;
++	va_start(ap, fmt);
++	vsnprintf(fetchLastErrString, MAXERRSTRING, fmt, ap);
++	va_end(ap);
++}
++
++/*** packet encoding *********************************************************/
++
++static void
++ob_init(struct obuf *o, uint8_t type)
++{
++	o->n = 4;	/* length, filled in by ssh_send() */
++	o->over = 0;
++	o->b[o->n++] = type;
++}
++
++static void
++ob_u32(struct obuf *o, uint32_t v)
++{
++	if (o->n + 4 > sizeof(o->b)) {
++		o->over = 1;
++		return;
++	}
++	o->b[o->n++] = v >> 24;
++	o->b[o->n++] = v >> 16;
++	o->b[o->n++] = v >> 8;
++	o->b[o->n++] = v;
++}
++
++static void
++ob_u64(struct obuf *o, uint64_t v)
++{
++	ob_u32(o, (uint32_t)(v >> 32));
++	ob_u32(o, (uint32_t)v);
++}
++
++static void
++ob_str(struct obuf *o, const void *s, size_t len)
++{
++	ob_u32(o, (uint32_t)len);
++	if (o->over || o->n + len > sizeof(o->b)) {
++		o->over = 1;
++		return;
++	}
++	memcpy(o->b + o->n, s, len);
++	o->n += len;
++}
++
++static uint32_t
++ib_u32(struct ibuf *in)
++{
++	uint32_t v;
++
++	if (in->bad || in->left < 4) {
++		in->bad = 1;
++		return 0;
++	}
++	v = (uint32_t)in->p[0] << 24 | (uint32_t)in->p[1] << 16 |
++	    (uint32_t)in->p[2] << 8 | in->p[3];
++	in->p += 4;
++	in->left -= 4;
++	return v;
++}
++
++static uint64_t
++ib_u64(struct ibuf *in)
++{
++	uint64_t hi = ib_u32(in);
++
++	return hi << 32 | ib_u32(in);
++}
++
++static const unsigned char *
++ib_str(struct ibuf *in, size_t *len)
++{
++	const unsigned char *s;
++	uint32_t n = ib_u32(in);
++
++	if (in->bad || in->left < n) {
++		in->bad = 1;
++		*len = 0;
++		return NULL;
++	}
++	s = in->p;
++	in->p += n;
++	in->left -= n;
++	*len = n;
++	return s;
++}
++
++/*** ssh process *************************************************************/
++
++/* Whose ssh keys to use: the sudo/doas caller when running as root. */
++static int
++ssh_target_user(struct ssh_target *t)
++{
++	struct passwd *pw = NULL;
++	const char *v;
++	char *end;
++	unsigned long id;
++
++	if (getuid() == 0) {
++		if ((v = getenv("SUDO_UID")) != NULL && *v != '\0') {
++			errno = 0;
++			id = strtoul(v, &end, 10);
++			if (errno == 0 && *end == '\0')
++				pw = getpwuid((uid_t)id);
++		} else if ((v = getenv("DOAS_USER")) != NULL && *v != '\0') {
++			pw = getpwnam(v);
++		}
++	}
++	if (pw == NULL)
++		pw = getpwuid(getuid());
++	if (pw == NULL) {
++		ssh_seterr(FETCH_UNKNOWN, "cannot look up the local user");
++		return -1;
++	}
++	t->uid = pw->pw_uid;
++	t->gid = pw->pw_gid;
++	snprintf(t->name, sizeof(t->name), "%s", pw->pw_name);
++	snprintf(t->home, sizeof(t->home), "%s", pw->pw_dir);
++	return 0;
++}
++
++static int
++ssh_safe_name(const char *s)
++{
++	if (*s == '\0' || *s == '-')
++		return 0;
++	for (; *s != '\0'; s++) {
++		if ((unsigned char)*s <= ' ' || *s == '\'' || *s == '"' ||
++		    *s == '\\' || *s == '`' || *s == '$' || *s == ';' ||
++		    *s == '|' || *s == '&' || *s == '<' || *s == '>' ||
++		    (unsigned char)*s >= 0x7f)
++			return 0;
++	}
++	return 1;
++}
++
++/* Close every descriptor above stderr (the child must not keep xbps's). */
++static void
++ssh_close_from_3(void)
++{
++	DIR *d;
++	struct dirent *de;
++	int fd, dfd;
++	long max;
++
++#ifdef SYS_close_range
++	if (syscall(SYS_close_range, 3U, ~0U, 0U) == 0)
++		return;
++#endif
++	if ((d = opendir("/proc/self/fd")) != NULL) {
++		dfd = dirfd(d);
++		while ((de = readdir(d)) != NULL) {
++			fd = atoi(de->d_name);
++			if (fd > 2 && fd != dfd)
++				close(fd);
++		}
++		closedir(d);
++		return;
++	}
++	max = sysconf(_SC_OPEN_MAX);
++	if (max < 0 || max > 65536)
++		max = 65536;
++	for (fd = 3; fd < max; fd++)
++		close(fd);
++}
++
++static size_t
++ssh_errlog(struct ssh_session *s, char *buf, size_t len)
++{
++	off_t end;
++	off_t start;
++	ssize_t n;
++
++	if (s->errfd < 0 || len == 0)
++		return 0;
++	if ((end = lseek(s->errfd, 0, SEEK_END)) <= 0) {
++		buf[0] = '\0';
++		return 0;
++	}
++	start = end > (off_t)len - 1 ? end - (off_t)len + 1 : 0;
++	n = pread(s->errfd, buf, (size_t)(end - start), start);
++	if (n < 0)
++		n = 0;
++	buf[n] = '\0';
++	return (size_t)n;
++}
++
++static void
++ssh_destroy(struct ssh_session *s)
++{
++	struct ssh_session **pp;
++	int status;
++
++	for (pp = &ssh_sessions; *pp != NULL; pp = &(*pp)->next) {
++		if (*pp == s) {
++			*pp = s->next;
++			break;
++		}
++	}
++	if (s->fd >= 0)
++		close(s->fd);
++	if (s->pid > 0) {
++		while (waitpid(s->pid, &status, 0) == -1 && errno == EINTR)
++			;
++	}
++	if (s->errfd >= 0)
++		close(s->errfd);
++	free(s->pkt);
++	free(s);
++}
++
++/*
++ * The session broke: wait for ssh, show what it printed and turn that into
++ * a fetch error.  The session is unusable afterwards.
++ */
++static void
++ssh_lost(struct ssh_session *s)
++{
++	char log[ERRLOG_MAX];
++	const char *line, *p;
++	struct ssh_target t;
++	int status = 0, exited = 0;
++	char who[URL_USERLEN + URL_HOSTLEN + 16];
++
++	if (s->dead)
++		return;
++	s->dead = 1;
++	log[0] = '\0';
++	if (s->fd >= 0) {
++		close(s->fd);
++		s->fd = -1;
++	}
++	if (s->pid > 0) {
++		while (waitpid(s->pid, &status, 0) == -1 && errno == EINTR)
++			;
++		exited = 1;
++		s->pid = -1;
++	}
++	ssh_errlog(s, log, sizeof(log));
++	if (log[0] != '\0') {
++		fputs(log, stderr);
++		if (log[strlen(log) - 1] != '\n')
++			fputc('\n', stderr);
++	}
++	if (s->port)
++		snprintf(who, sizeof(who), "%s%s%s:%d", s->user,
++		    s->user[0] ? "@" : "", s->host, s->port);
++	else
++		snprintf(who, sizeof(who), "%s%s%s", s->user,
++		    s->user[0] ? "@" : "", s->host);
++	if (ssh_target_user(&t) == -1)
++		snprintf(t.name, sizeof(t.name), "?");
++
++	if (exited && WIFEXITED(status) && WEXITSTATUS(status) == 127) {
++		ssh_seterr(FETCH_UNAVAIL, "cannot run ssh (is openssh installed?)");
++	} else if (exited && WIFEXITED(status) && WEXITSTATUS(status) == 126) {
++		ssh_seterr(FETCH_AUTH, "cannot run ssh as local user %s", t.name);
++	} else if (strstr(log, "Permission denied") != NULL) {
++		ssh_seterr(FETCH_AUTH, "%s did not accept the SSH key of "
++		    "local user %s", who, t.name);
++	} else if (strstr(log, "Host key verification failed") != NULL ||
++	    strstr(log, "IDENTIFICATION HAS CHANGED") != NULL) {
++		ssh_seterr(FETCH_AUTH, "host key of %s is unknown or has "
++		    "changed (see %s/ssh_known_hosts)", s->host,
++		    XBPS_SYSCONF_PATH);
++	} else if (strstr(log, "Could not resolve hostname") != NULL) {
++		ssh_seterr(FETCH_RESOLV, "cannot resolve %s", s->host);
++	} else if (strstr(log, "Connection refused") != NULL) {
++		ssh_seterr(FETCH_DOWN, "%s refused the connection", who);
++	} else if (strstr(log, "timed out") != NULL ||
++	    strstr(log, "Timeout") != NULL) {
++		ssh_seterr(FETCH_TIMEOUT, "connection to %s timed out", who);
++	} else {
++		/* last line ssh printed, if any */
++		line = NULL;
++		for (p = log; *p != '\0'; p++) {
++			if ((p == log || p[-1] == '\n') && *p != '\n')
++				line = p;
++		}
++		if (line != NULL) {
++			ssh_seterr(FETCH_NETWORK, "ssh: %.*s", (int)strcspn(line,
++			    "\r\n"), line);
++		} else if (exited && WIFEXITED(status)) {
++			ssh_seterr(FETCH_NETWORK, "ssh to %s exited with "
++			    "status %d", who, WEXITSTATUS(status));
++		} else {
++			ssh_seterr(FETCH_NETWORK, "connection to %s was lost",
++			    who);
++		}
++	}
++}
++
++static int
++ssh_send(struct ssh_session *s, struct obuf *o)
++{
++	const unsigned char *p = o->b;
++	size_t len = o->n;
++	uint32_t plen = (uint32_t)(o->n - 4);
++	ssize_t n;
++
++	if (o->over) {
++		ssh_seterr(FETCH_URL, "path too long");
++		return -1;
++	}
++	o->b[0] = plen >> 24;
++	o->b[1] = plen >> 16;
++	o->b[2] = plen >> 8;
++	o->b[3] = plen;
++	while (len > 0) {
++		n = send(s->fd, p, len, MSG_NOSIGNAL);
++		if (n < 0) {
++			if (errno == EINTR)
++				continue;
++			ssh_lost(s);
++			return -1;
++		}
++		p += n;
++		len -= (size_t)n;
++	}
++	return 0;
++}
++
++static int
++ssh_read_full(struct ssh_session *s, void *buf, size_t len)
++{
++	unsigned char *p = buf;
++	ssize_t n;
++
++	while (len > 0) {
++		n = read(s->fd, p, len);
++		if (n < 0 && errno == EINTR)
++			continue;
++		if (n <= 0) {
++			ssh_lost(s);
++			return -1;
++		}
++		p += n;
++		len -= (size_t)n;
++	}
++	return 0;
++}
++
++/* Read one packet into s->pkt; returns its type, or -1. */
++static int
++ssh_recv(struct ssh_session *s, struct ibuf *in)
++{
++	unsigned char hdr[4];
++	uint32_t len;
++	unsigned char *np;
++
++	if (ssh_read_full(s, hdr, 4) == -1)
++		return -1;
++	len = (uint32_t)hdr[0] << 24 | (uint32_t)hdr[1] << 16 |
++	    (uint32_t)hdr[2] << 8 | hdr[3];
++	if (len == 0 || len > SFTP_MAX_PACKET) {
++		ssh_lost(s);
++		ssh_seterr(FETCH_PROTO, "bad SFTP packet from %s", s->host);
++		return -1;
++	}
++	if (len > s->pktcap) {
++		if ((np = realloc(s->pkt, len)) == NULL) {
++			ssh_seterr(FETCH_MEMORY, "out of memory");
++			ssh_lost(s);
++			return -1;
++		}
++		s->pkt = np;
++		s->pktcap = len;
++	}
++	if (ssh_read_full(s, s->pkt, len) == -1)
++		return -1;
++	s->pktlen = len;
++	in->p = s->pkt + 1;
++	in->left = len - 1;
++	in->bad = 0;
++	return s->pkt[0];
++}
++
++static void
++ssh_protoerr(struct ssh_session *s)
++{
++	ssh_lost(s);
++	ssh_seterr(FETCH_PROTO, "unexpected SFTP reply from %s", s->host);
++}
++
++static struct ssh_session *
++ssh_spawn(struct url *u)
++{
++	struct ssh_session *s;
++	struct ssh_target t;
++	struct obuf o;
++	struct ibuf in;
++	const char *ssh, *argv[32];
++	char port[16];
++	int sv[2], errfd, argc = 0, type;
++	pid_t pid;
++
++	if (!ssh_safe_name(u->host) ||
++	    (u->user[0] != '\0' && !ssh_safe_name(u->user))) {
++		ssh_seterr(FETCH_URL, "invalid ssh host or user name");
++		return NULL;
++	}
++	if (ssh_target_user(&t) == -1)
++		return NULL;
++	if ((ssh = getenv("XBPS_SSH")) == NULL || *ssh == '\0')
++		ssh = "ssh";
++
++	argv[argc++] = ssh;
++	argv[argc++] = "-T";
++	argv[argc++] = "-x";
++	argv[argc++] = "-a";
++	argv[argc++] = "-oClearAllForwardings=yes";
++	argv[argc++] = "-oPermitLocalCommand=no";
++	argv[argc++] = "-oStrictHostKeyChecking=yes";
++	argv[argc++] = "-oUpdateHostKeys=no";
++	argv[argc++] = "-oGlobalKnownHostsFile=" KNOWN_HOSTS;
++	argv[argc++] = "-oConnectTimeout=30";
++	argv[argc++] = "-oServerAliveInterval=15";
++	argv[argc++] = "-oServerAliveCountMax=4";
++	if (u->port) {
++		snprintf(port, sizeof(port), "%d", u->port);
++		argv[argc++] = "-p";
++		argv[argc++] = port;
++	}
++	if (u->user[0] != '\0') {
++		argv[argc++] = "-l";
++		argv[argc++] = u->user;
++	}
++	argv[argc++] = "-s";
++	argv[argc++] = "--";
++	argv[argc++] = u->host;
++	argv[argc++] = "sftp";
++	argv[argc] = NULL;
++
++	if ((s = calloc(1, sizeof(*s))) == NULL) {
++		fetch_syserr();
++		return NULL;
++	}
++	s->fd = s->errfd = -1;
++	snprintf(s->user, sizeof(s->user), "%s", u->user);
++	snprintf(s->host, sizeof(s->host), "%s", u->host);
++	s->port = u->port;
++	s->next_id = 1;
++
++	errfd = -1;
++	{
++		char tmpl[] = "/tmp/xbps-ssh.XXXXXX";
++
++		if ((errfd = mkostemp(tmpl, O_CLOEXEC | O_APPEND)) != -1)
++			unlink(tmpl);
++	}
++	if (errfd == -1 ||
++	    socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) == -1) {
++		fetch_syserr();
++		if (errfd != -1)
++			close(errfd);
++		free(s);
++		return NULL;
++	}
++	s->errfd = errfd;
++
++	if ((pid = fork()) == -1) {
++		fetch_syserr();
++		close(sv[0]);
++		close(sv[1]);
++		ssh_destroy(s);
++		return NULL;
++	}
++	if (pid == 0) {
++		if (dup2(sv[1], 0) == -1 || dup2(sv[1], 1) == -1 ||
++		    dup2(errfd, 2) == -1)
++			_exit(126);
++		ssh_close_from_3();
++		signal(SIGPIPE, SIG_DFL);
++		if (t.uid != getuid() || t.uid != geteuid()) {
++			if (initgroups(t.name, t.gid) == -1 ||
++			    setgid(t.gid) == -1 || setuid(t.uid) == -1) {
++				dprintf(2, "xbps: cannot switch to user %s: "
++				    "%s\n", t.name, strerror(errno));
++				_exit(126);
++			}
++			if (t.uid != 0 && setuid(0) != -1)
++				_exit(126);
++			setenv("HOME", t.home, 1);
++			setenv("USER", t.name, 1);
++			setenv("LOGNAME", t.name, 1);
++		}
++		{
++			/* execvp takes char *const[]; the strings are not modified */
++			union {
++				const char **c;
++				char *const *v;
++			} av;
++
++			av.c = argv;
++			execvp(ssh, av.v);
++		}
++		dprintf(2, "xbps: cannot run %s: %s\n", ssh, strerror(errno));
++		_exit(127);
++	}
++	close(sv[1]);
++	s->fd = sv[0];
++	s->pid = pid;
++	s->next = ssh_sessions;
++	ssh_sessions = s;
++
++	ob_init(&o, SSH_FXP_INIT);
++	ob_u32(&o, 3);
++	if (ssh_send(s, &o) == -1)
++		goto fail;
++	if ((type = ssh_recv(s, &in)) == -1)
++		goto fail;
++	if (type != SSH_FXP_VERSION || ib_u32(&in) < 3 || in.bad) {
++		ssh_protoerr(s);
++		goto fail;
++	}
++	/* Handshake done: drop the banner and login messages. */
++	if (ftruncate(s->errfd, 0) == -1) {
++		/* not fatal: they would be shown again on a later failure */
++	}
++	return s;
++fail:
++	ssh_destroy(s);
++	return NULL;
++}
++
++static struct ssh_session *
++ssh_session_get(struct url *u)
++{
++	struct ssh_session *s;
++
++	for (s = ssh_sessions; s != NULL; s = s->next) {
++		if (!s->busy && !s->dead && s->port == u->port &&
++		    strcmp(s->host, u->host) == 0 &&
++		    strcmp(s->user, u->user) == 0) {
++			s->busy = 1;
++			return s;
++		}
++	}
++	if ((s = ssh_spawn(u)) != NULL)
++		s->busy = 1;
++	return s;
++}
++
++static void
++ssh_session_put(struct ssh_session *s)
++{
++	if (s->dead)
++		ssh_destroy(s);
++	else
++		s->busy = 0;
++}
++
++void
++fetch_ssh_cache_close(void)
++{
++	struct ssh_session *s, *next;
++
++	for (s = ssh_sessions; s != NULL; s = next) {
++		next = s->next;
++		if (!s->busy)
++			ssh_destroy(s);
++	}
++}
++
++/*** SFTP requests ***********************************************************/
++
++/* "/~/x" is relative to the login directory, anything else is absolute. */
++static char *
++ssh_path(struct url *u)
++{
++	char *path, *p;
++
++	if ((path = fetchUnquotePath(u)) == NULL) {
++		fetch_syserr();
++		return NULL;
++	}
++	if (strncmp(path, "/~/", 3) == 0)
++		memmove(path, path + 3, strlen(path + 3) + 1);
++	else if (strcmp(path, "/~") == 0)
++		strcpy(path, ".");
++	if (*path == '\0' || strlen(path) > SFTP_MAX_PATH) {
++		free(path);
++		ssh_seterr(FETCH_URL, "invalid path");
++		return NULL;
++	}
++	for (p = path; *p != '\0'; p++) {
++		if (*p == '\n' || *p == '\r') {
++			free(path);
++			ssh_seterr(FETCH_URL, "invalid path");
++			return NULL;
++		}
++	}
++	return path;
++}
++
++static void
++sftp_status_err(struct ibuf *in, const char *path)
++{
++	uint32_t code = ib_u32(in);
++	const unsigned char *msg;
++	size_t mlen;
++
++	msg = ib_str(in, &mlen);
++	switch (code) {
++	case SSH_FX_NO_SUCH_FILE:
++		ssh_seterr(FETCH_UNAVAIL, "%s: not found", path);
++		break;
++	case SSH_FX_PERMISSION_DENIED:
++		ssh_seterr(FETCH_AUTH, "%s: permission denied", path);
++		break;
++	case SSH_FX_EOF:
++		ssh_seterr(FETCH_PROTO, "%s: unexpected end of file", path);
++		break;
++	default:
++		if (msg != NULL && mlen > 0)
++			ssh_seterr(FETCH_SERVER, "%s: %.*s", path,
++			    (int)(mlen > 200 ? 200 : mlen), msg);
++		else
++			ssh_seterr(FETCH_SERVER, "%s: SFTP error %u", path,
++			    code);
++	}
++}
++
++/*
++ * Returns 0 on success, 1 for an SFTP error status (session still usable)
++ * and -1 when the session broke.
++ */
++static int
++sftp_stat(struct ssh_session *s, const char *path, struct url_stat *us,
++    int *regular)
++{
++	struct obuf o;
++	struct ibuf in;
++	uint32_t id = s->next_id++, flags, perm = 0, n;
++	const unsigned char *x;
++	size_t xl;
++	int type;
++
++	ob_init(&o, SSH_FXP_STAT);
++	ob_u32(&o, id);
++	ob_str(&o, path, strlen(path));
++	if (ssh_send(s, &o) == -1 || (type = ssh_recv(s, &in)) == -1)
++		return -1;
++	if (ib_u32(&in) != id || in.bad) {
++		ssh_protoerr(s);
++		return -1;
++	}
++	if (type == SSH_FXP_STATUS) {
++		sftp_status_err(&in, path);
++		return 1;
++	}
++	if (type != SSH_FXP_ATTRS) {
++		ssh_protoerr(s);
++		return -1;
++	}
++	flags = ib_u32(&in);
++	us->size = -1;
++	if (flags & ATTR_SIZE)
++		us->size = (off_t)ib_u64(&in);
++	if (flags & ATTR_UIDGID) {
++		(void)ib_u32(&in);
++		(void)ib_u32(&in);
++	}
++	if (flags & ATTR_PERMISSIONS)
++		perm = ib_u32(&in);
++	if (flags & ATTR_ACMODTIME) {
++		us->atime = (time_t)ib_u32(&in);
++		us->mtime = (time_t)ib_u32(&in);
++	}
++	if (flags & ATTR_EXTENDED) {
++		for (n = ib_u32(&in); n > 0 && !in.bad; n--) {
++			x = ib_str(&in, &xl);
++			x = ib_str(&in, &xl);
++		}
++		(void)x;
++	}
++	if (in.bad) {
++		ssh_protoerr(s);
++		return -1;
++	}
++	*regular = (flags & ATTR_PERMISSIONS) ? S_ISREG(perm) : 1;
++	return 0;
++}
++
++static int
++sftp_open(struct ssh_session *s, const char *path, struct ssh_file *f)
++{
++	struct obuf o;
++	struct ibuf in;
++	uint32_t id = s->next_id++;
++	const unsigned char *h;
++	size_t hl;
++	int type;
++
++	ob_init(&o, SSH_FXP_OPEN);
++	ob_u32(&o, id);
++	ob_str(&o, path, strlen(path));
++	ob_u32(&o, SSH_FXF_READ);
++	ob_u32(&o, 0);		/* no attributes */
++	if (ssh_send(s, &o) == -1 || (type = ssh_recv(s, &in)) == -1)
++		return -1;
++	if (ib_u32(&in) != id || in.bad) {
++		ssh_protoerr(s);
++		return -1;
++	}
++	if (type == SSH_FXP_STATUS) {
++		sftp_status_err(&in, path);
++		return 1;
++	}
++	h = ib_str(&in, &hl);
++	if (type != SSH_FXP_HANDLE || in.bad || hl == 0 ||
++	    hl > SFTP_MAX_HANDLE) {
++		ssh_protoerr(s);
++		return -1;
++	}
++	memcpy(f->handle, h, hl);
++	f->hlen = hl;
++	return 0;
++}
++
++/* Send READs until the window is full or the whole file is requested. */
++static int
++sftp_fill(struct ssh_file *f)
++{
++	struct obuf o;
++	uint32_t len;
++	int slot;
++
++	while (f->qn < SFTP_WINDOW && f->next < f->size) {
++		len = f->size - f->next > SFTP_CHUNK ? SFTP_CHUNK :
++		    (uint32_t)(f->size - f->next);
++		slot = (f->qhead + f->qn) % SFTP_WINDOW;
++		f->q[slot].id = f->s->next_id++;
++		f->q[slot].off = f->next;
++		f->q[slot].len = len;
++		ob_init(&o, SSH_FXP_READ);
++		ob_u32(&o, f->q[slot].id);
++		ob_str(&o, f->handle, f->hlen);
++		ob_u64(&o, (uint64_t)f->next);
++		ob_u32(&o, len);
++		if (ssh_send(f->s, &o) == -1)
++			return -1;
++		f->qn++;
++		f->next += len;
++	}
++	return 0;
++}
++
++/* Read and discard the replies to every outstanding READ. */
++static int
++sftp_drain(struct ssh_file *f)
++{
++	struct ibuf in;
++
++	while (f->qn > 0) {
++		if (ssh_recv(f->s, &in) == -1)
++			return -1;
++		if (ib_u32(&in) != f->q[f->qhead].id || in.bad) {
++			ssh_protoerr(f->s);
++			return -1;
++		}
++		f->qhead = (f->qhead + 1) % SFTP_WINDOW;
++		f->qn--;
++	}
++	return 0;
++}
++
++static ssize_t
++ssh_file_read(void *cookie, void *buf, size_t len)
++{
++	struct ssh_file *f = cookie;
++	struct ibuf in;
++	const unsigned char *data;
++	size_t dlen, n;
++	off_t resume;
++	int type, head;
++
++	if (f->err)
++		return -1;
++	while (f->bpos == f->blen) {
++		if (f->eof)
++			return 0;
++		if (sftp_fill(f) == -1)
++			goto lost;
++		if (f->qn == 0) {
++			f->eof = 1;
++			return 0;
++		}
++		if ((type = ssh_recv(f->s, &in)) == -1)
++			goto lost;
++		head = f->qhead;
++		if (ib_u32(&in) != f->q[head].id || in.bad) {
++			ssh_protoerr(f->s);
++			goto lost;
++		}
++		f->qhead = (f->qhead + 1) % SFTP_WINDOW;
++		f->qn--;
++		if (type == SSH_FXP_DATA) {
++			data = ib_str(&in, &dlen);
++			if (in.bad || dlen == 0 || dlen > f->q[head].len) {
++				ssh_protoerr(f->s);
++				goto lost;
++			}
++			memcpy(f->buf, data, dlen);
++			f->bpos = 0;
++			f->blen = dlen;
++			if (dlen < f->q[head].len) {
++				/* short read: ask again from where it ended */
++				resume = f->q[head].off + (off_t)dlen;
++				if (sftp_drain(f) == -1)
++					goto lost;
++				f->next = resume;
++			}
++		} else if (type == SSH_FXP_STATUS) {
++			struct ibuf st = in;
++
++			if (ib_u32(&in) == SSH_FX_EOF && !in.bad) {
++				f->eof = 1;
++				if (sftp_drain(f) == -1)
++					goto lost;
++				return 0;
++			}
++			sftp_status_err(&st, "read");
++			if (sftp_drain(f) == -1)
++				goto lost;
++			f->err = 1;
++			return -1;
++		} else {
++			ssh_protoerr(f->s);
++			goto lost;
++		}
++	}
++	n = f->blen - f->bpos;
++	if (n > len)
++		n = len;
++	memcpy(buf, f->buf + f->bpos, n);
++	f->bpos += n;
++	return (ssize_t)n;
++lost:
++	f->err = 1;
++	return -1;
++}
++
++static ssize_t
++ssh_file_write(void *cookie, const void *buf, size_t len)
++{
++	(void)cookie;
++	(void)buf;
++	(void)len;
++	errno = EBADF;
++	return -1;
++}
++
++static void
++sftp_close_handle(struct ssh_session *s, const unsigned char *h, size_t hl)
++{
++	struct obuf o;
++	struct ibuf in;
++	uint32_t id = s->next_id++;
++	int type;
++
++	ob_init(&o, SSH_FXP_CLOSE);
++	ob_u32(&o, id);
++	ob_str(&o, h, hl);
++	if (ssh_send(s, &o) == -1 || (type = ssh_recv(s, &in)) == -1)
++		return;
++	if (type != SSH_FXP_STATUS || ib_u32(&in) != id || in.bad)
++		ssh_protoerr(s);
++}
++
++static void
++ssh_file_close(void *cookie)
++{
++	struct ssh_file *f = cookie;
++	int code = fetchLastErrCode;
++	char msg[MAXERRSTRING];
++
++	/* keep the error a failed read reported */
++	memcpy(msg, fetchLastErrString, sizeof(msg));
++	if (!f->s->dead && sftp_drain(f) == 0)
++		sftp_close_handle(f->s, f->handle, f->hlen);
++	ssh_session_put(f->s);
++	if (f->err) {
++		fetchLastErrCode = code;
++		memcpy(fetchLastErrString, msg, sizeof(msg));
++	}
++	free(f);
++}
++
++/*** public entry points *****************************************************/
++
++fetchIO *
++fetchXGetSSH(struct url *u, struct url_stat *us, const char *flags)
++{
++	struct ssh_session *s;
++	struct ssh_file *f = NULL;
++	struct url_stat local_us;
++	fetchIO *io;
++	char *path;
++	int regular, r;
++
++	if (us == NULL)
++		us = &local_us;
++	us->size = -1;
++	us->atime = us->mtime = 0;
++	if ((path = ssh_path(u)) == NULL)
++		return NULL;
++	if ((s = ssh_session_get(u)) == NULL) {
++		free(path);
++		return NULL;
++	}
++	if ((r = sftp_stat(s, path, us, &regular)) != 0)
++		goto out;
++	if (!regular) {
++		ssh_seterr(FETCH_UNAVAIL, "%s: not a regular file", path);
++		goto out;
++	}
++	if (us->size < 0) {
++		ssh_seterr(FETCH_PROTO, "%s: server did not report the size",
++		    path);
++		goto out;
++	}
++	if (CHECK_FLAG('i') && u->last_modified > 0 &&
++	    u->last_modified >= us->mtime) {
++		fetchLastErrCode = FETCH_UNCHANGED;
++		snprintf(fetchLastErrString, MAXERRSTRING, "Unchanged");
++		goto out;
++	}
++	if (u->offset > 0 && us->size >= 0 && u->offset >= us->size) {
++		/* like HTTP 416: nothing left to fetch */
++		ssh_seterr(FETCH_PROTO, "Requested Range Not Satisfiable");
++		goto out;
++	}
++	if ((f = calloc(1, sizeof(*f))) == NULL) {
++		fetch_syserr();
++		goto out;
++	}
++	f->s = s;
++	f->size = us->size >= 0 ? us->size : 0;
++	f->next = u->offset > 0 ? u->offset : 0;
++	if (sftp_open(s, path, f) != 0)
++		goto out;
++	if ((io = fetchIO_unopen(f, ssh_file_read, ssh_file_write,
++	    ssh_file_close)) == NULL) {
++		fetch_syserr();
++		sftp_close_handle(s, f->handle, f->hlen);
++		goto out;
++	}
++	free(path);
++	return io;
++out:
++	free(f);
++	free(path);
++	ssh_session_put(s);
++	return NULL;
++}
++
++fetchIO *
++fetchGetSSH(struct url *u, const char *flags)
++{
++	return fetchXGetSSH(u, NULL, flags);
++}
++
++int
++fetchStatSSH(struct url *u, struct url_stat *us, const char *flags)
++{
++	struct ssh_session *s;
++	struct url_stat local_us;
++	char *path;
++	int regular, r;
++
++	(void)flags;
++	if (us == NULL)
++		us = &local_us;
++	us->size = -1;
++	us->atime = us->mtime = 0;
++	if ((path = ssh_path(u)) == NULL)
++		return -1;
++	if ((s = ssh_session_get(u)) == NULL) {
++		free(path);
++		return -1;
++	}
++	r = sftp_stat(s, path, us, &regular);
++	free(path);
++	ssh_session_put(s);
++	return r == 0 ? 0 : -1;
++}
++
++fetchIO *
++fetchPutSSH(struct url *u, const char *flags)
++{
++	(void)u;
++	(void)flags;
++	ssh_seterr(FETCH_UNAVAIL, "uploading over ssh is not supported");
++	return NULL;
++}
++
++int
++fetchListSSH(struct url_list *ue, struct url *u, const char *pattern,
++    const char *flags)
++{
++	(void)ue;
++	(void)u;
++	(void)pattern;
++	(void)flags;
++	ssh_seterr(FETCH_UNAVAIL, "listing over ssh is not supported");
++	return -1;
++}
+diff -ruN a/lib/util.c b/lib/util.c
+--- a/lib/util.c
++++ b/lib/util.c
+@@ -65,7 +65,8 @@
+ 
+ 	if ((strncmp(uri, "http://", 7) == 0) ||
+ 	    (strncmp(uri, "https://", 8) == 0) ||
+-	    (strncmp(uri, "ftp://", 6) == 0))
++	    (strncmp(uri, "ftp://", 6) == 0) ||
++	    (strncmp(uri, "ssh://", 6) == 0))
+ 		return true;
+ 
+ 	return false;

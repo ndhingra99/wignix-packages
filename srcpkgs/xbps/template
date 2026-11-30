@@ -1,7 +1,7 @@
 # Template file for 'xbps'
 pkgname=xbps
 version=0.60.7
-revision=1
+revision=6
 bootstrap=yes
 build_style=configure
 short_desc="XBPS package system utilities"
@@ -15,7 +15,8 @@ checksum=ec8c2e4d595863b5748c10d9ada1d51ac1da6f910a9d31682acd1a477310c64e
 hostmakedepends="pkgconf"
 checkdepends="kyua"
 makedepends="zlib-devel openssl-devel libarchive-devel"
-depends="ca-certificates xbps-triggers"
+# openssh: the repository is reached over ssh:// (patches/0001-ssh-transport.patch).
+depends="ca-certificates xbps-triggers openssh"
 
 make_dirs="/etc/xbps.d 0755 root root"
 
@@ -37,14 +38,24 @@ do_configure() {
 }
 
 post_install() {
-	local repo="https://repo-default.voidlinux.org/current" suffix=
+	local repo="ssh://repo@wignix.net/i586" suffix=
 	case "$XBPS_TARGET_MACHINE" in
 		aarch64*)     suffix="/aarch64";;
 		*-musl)       suffix="/musl";;
 	esac
 
-	echo "repository=${repo}${suffix}" > \
+	# The main tree and its nonfree companion.
+	printf 'repository=%s\nrepository=%s/nonfree\n' \
+		"${repo}${suffix}" "${repo}${suffix}" > \
 		${DESTDIR}/usr/share/xbps.d/00-repository-main.conf
+	# Host key of the repository server; ssh:// checks it strictly.
+	# The file ships a placeholder until the server's key exists; the image
+	# is built before then, so the key file is left out until it is real.
+	if grep -q '^PLACEHOLDER-' ${FILESDIR}/ssh_known_hosts; then
+		msg_warn "$pkgver: no wignix.net host key yet, repository unreachable\n"
+	else
+		vinstall ${FILESDIR}/ssh_known_hosts 644 usr/share/xbps.d
+	fi
 	echo "architecture=${XBPS_TARGET_MACHINE}" > \
 		${DESTDIR}/usr/share/xbps.d/xbps-arch.conf
 

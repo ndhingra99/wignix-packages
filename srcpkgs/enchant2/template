@@ -4,7 +4,9 @@ version=2.8.21
 revision=1
 build_style=gnu-configure
 hostmakedepends="pkg-config groff"
-makedepends="libglib-devel hunspell-devel aspell-devel libnuspell-devel libvoikko-devel"
+# i586 port: hunspell is the only backend we ship (the standard one). aspell/
+# nuspell/voikko add little and pull more deps; their subpackages are dropped too.
+makedepends="libglib-devel hunspell-devel"
 short_desc="Generic spell checking library"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="LGPL-2.1-or-later"
@@ -20,30 +22,6 @@ enchant2-hunspell_package() {
 	short_desc+=" - hunspell provider"
 	pkg_install() {
 		vmove "usr/lib/enchant-2/enchant_hunspell.so"
-	}
-}
-
-enchant2-aspell_package() {
-	depends="${sourcepkg}>=${version}_${revision}"
-	short_desc+=" - aspell provider"
-	pkg_install() {
-		vmove "usr/lib/enchant-2/enchant_aspell.so"
-	}
-}
-
-enchant2-nuspell_package() {
-	depends="${sourcepkg}>=${version}_${revision}"
-	short_desc+=" - nuspell provider"
-	pkg_install() {
-		vmove "usr/lib/enchant-2/enchant_nuspell.so"
-	}
-}
-
-enchant2-voikko_package() {
-	depends="${sourcepkg}>=${version}_${revision}"
-	short_desc+=" - voikko provider"
-	pkg_install() {
-		vmove "usr/lib/enchant-2/enchant_voikko.so"
 	}
 }
 

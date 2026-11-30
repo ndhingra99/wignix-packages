@@ -1,0 +1,21 @@
+# Template file for 'glib1'
+# Legacy GLib 1.2 runtime for GTK1/XMMS on the i586 port. glib-1.2 from source on
+# gcc14+cross is a nightmare; these are TinyCore's proven i486 binaries, repacked
+# (relocated /usr/local -> /usr since xbps forbids /usr/local).
+pkgname=glib1
+version=1.2.10
+revision=1
+archs="i586*"
+short_desc="GLib 1.2 runtime libraries (legacy GTK1/XMMS, TinyCore i486 binaries)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="LGPL-2.0-or-later"
+homepage="http://tinycorelinux.net"
+distfiles="http://tinycorelinux.net/16.x/x86/tcz/glib1.tcz"
+checksum=cbb7053c8ee636a64b61159479d2513508352c32ce0eec779abcc932f9a68871
+hostmakedepends="squashfs-tools"
+nostrip=yes
+noverifyrdeps=yes
+noshlibprovides=yes
+create_wrksrc=yes
+do_extract() { unsquashfs -f -d "$wrksrc" $(find ${XBPS_SRCDISTDIR} -name 'glib1.tcz'|head -1); }
+do_install() { vmkdir usr; cp -a ${wrksrc}/usr/local/. ${DESTDIR}/usr/; }

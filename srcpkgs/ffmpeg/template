@@ -36,6 +36,12 @@ build_options="x265 v4l2 vaapi vdpau vpx fdk_aac aom nvenc sndio pulseaudio
  dav1d zimg webp sofa vulkan drm srt rist nvdec"
 build_options_default="x265 v4l2 vpx aom sndio pulseaudio dav1d webp vulkan drm srt rist"
 
+# i586/Pentium-MMX: ALSA-only — drop PulseAudio (pulls SSE-only
+# webrtc-audio-processing) per the port's audio decision.
+case "$XBPS_TARGET_MACHINE" in
+	i586*) build_options_default="${build_options_default/ pulseaudio/}";;
+esac
+
 desc_option_srt="Enable support for SRT (Secure, Reliable, Transport)"
 desc_option_rist="Enable support for RIST (Reliable Internet Stream Transport)"
 desc_option_sofa="Enable support for AES SOFA"

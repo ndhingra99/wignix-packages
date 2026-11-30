@@ -53,7 +53,7 @@ case "$XBPS_TARGET_MACHINE" in
 	armv*)
 		_MESON_CPU_FAMILY=arm
 		;;
-	i686*)
+	i?86*)
 		_MESON_CPU_FAMILY=x86
 		;;
 	ppc64le*)

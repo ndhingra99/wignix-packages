@@ -218,6 +218,7 @@ esac
 
 case "$XBPS_TARGET_MACHINE" in
 	i686*) _arch="X86";;
+	i586*) _arch="X86";;
 	x86_64*) _arch="X86";;
 	armv5*) _arch="Armv5te";;
 	armv6*) _arch="Armv6";;
@@ -983,7 +984,7 @@ compiler-rt23_package() {
 			vmove "${_clang_prefix}/bin"
 			vmove "${_clang_prefix}/share"
 			;;
-		armv6l|armv7l|i686*)
+		armv6l|armv7l|i686*|i586*)
 			vmove "${_clang_prefix}/share"
 			;;
 		*)

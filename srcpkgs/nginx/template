@@ -148,7 +148,9 @@ pre_build() {
 	if [ "$CROSS_BUILD" ]; then
 		mkdir -p njs/build
 		case "$XBPS_TARGET_MACHINE" in
-		arm*)
+		arm*|i?86*)
+			# armv6l config is generic 32-bit little-endian (NJS_PTR_SIZE=4),
+			# which also matches i586/i686.
 			cp "${FILESDIR}/ngx_auto_config.h.armv6l" objs/ngx_auto_config.h
 			cp "${FILESDIR}/njs_auto_config.h.armv6l" njs/build/njs_auto_config.h
 			;;

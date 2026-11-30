@@ -1,0 +1,5 @@
+#!/bin/sh
+# Kernel post-install hook: once the new kernel is in place, drop the
+# orphaned older ones so /boot has room for the next initramfs.
+vkpurge rm all >/dev/null 2>&1 || :
+exit 0

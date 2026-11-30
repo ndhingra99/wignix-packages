@@ -7,7 +7,8 @@ short_desc="An utility to get CDDB discid information from a CD-ROM disc"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later"
 homepage="http://linukz.org/cd-discid.shtml"
-distfiles="http://linukz.org/download/${pkgname}-${version}.tar.gz"
+# linukz.org is dead (host not found) -> Void distfiles mirror (same tarball)
+distfiles="https://sources.voidlinux.org/${pkgname}-${version}/${pkgname}-${version}.tar.gz"
 checksum=ffd68cd406309e764be6af4d5cbcc309e132c13f3597c6a4570a1f218edd2c63
 
 post_extract() {

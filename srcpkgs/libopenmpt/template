@@ -26,6 +26,13 @@ post_install() {
 build_options="pulseaudio sdl2 portaudio"
 build_options_default="pulseaudio sdl2 portaudio"
 
+# i586/Pentium-MMX: ALSA-only. Keep only the (pulse-free) SDL2 backend for
+# openmpt123; drop pulseaudio + portaudio (which pull the SSE-only
+# webrtc-audio-processing via pulseaudio). ffmpeg uses the library, not these.
+case "$XBPS_TARGET_MACHINE" in
+	i586*) build_options_default="sdl2";;
+esac
+
 libopenmpt-devel_package() {
 	depends="${sourcepkg}-${version}_${revision} mpg123-devel libvorbis-devel"
 	short_desc+=" - development files"

@@ -185,6 +185,7 @@ arm*-musl|i686-musl)
 esac
 
 case "$XBPS_TARGET_MACHINE" in
+	i586*) _arch="X86";;
 	i686*) _arch="X86";;
 	x86_64*) _arch="X86";;
 	armv5*) _arch="Armv5te";;

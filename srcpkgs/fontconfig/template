@@ -4,7 +4,8 @@ version=2.18.3
 revision=1
 build_style=gnu-configure
 configure_args="--enable-static --enable-docs --with-cache-dir=/var/cache/${pkgname}"
-hostmakedepends="gperf pkg-config python3"
+# gettext: msgfmt must exist on the host or the po/ install step fails (cross builds)
+hostmakedepends="gperf pkg-config python3 gettext"
 makedepends="expat-devel freetype-devel"
 checkdepends="curl unzip"
 conf_files="/etc/fonts/fonts.conf"

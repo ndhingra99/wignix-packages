@@ -21,6 +21,9 @@ fi
 
 case "$XBPS_TARGET_MACHINE" in
 	x86_64* | i686*) hostmakedepends="nasm" ;;
+	# i586/Pentium-MMX: x86 asm needs SSE2+; build C-only (AV1 is unusable
+	# at this CPU speed regardless).
+	i586*) configure_args="${configure_args/-Denable_asm=true/-Denable_asm=false}" ;;
 esac
 
 libdav1d_package() {

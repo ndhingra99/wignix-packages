@@ -5,11 +5,14 @@ pkgname=redland
 version=1.0.17
 revision=6
 build_style=gnu-configure
+# i586 port: only the sqlite + Berkeley-DB stores (all AbiWord needs for RDF).
+# Drop the mysql/postgresql/odbc backends -- mysql pulls mariadb (huge, and its
+# CMake build fails downloading a bundled libfmt with no network in the sandbox).
 configure_args="--disable-static --enable-release --with-raptor=system
- --with-rasqal=system --with-sqlite=3"
-hostmakedepends="pkg-config perl postgresql-libs-devel"
-makedepends="libltdl-devel db-devel rasqal-devel libmariadbclient-devel
- postgresql-libs-devel sqlite-devel unixodbc-devel"
+ --with-rasqal=system --with-sqlite=3 --with-mysql=no --with-postgresql=no
+ --with-virtuoso=no --with-threestore=no"
+hostmakedepends="pkg-config perl"
+makedepends="libltdl-devel db-devel rasqal-devel sqlite-devel"
 maintainer="Orphaned <orphan@voidlinux.org>"
 short_desc="${_desc} - Utilities"
 license="GPL-2.0-or-later, LGPL-2.1-or-later, Apache-2.0"
@@ -24,35 +27,13 @@ librdf_package() {
 	}
 }
 
-redland-storage-mysql_package() {
-	lib32disabled=yes
-	short_desc="${_desc} - MySQL storage backend"
-	pkg_install() {
-		vmove usr/lib/redland/librdf_storage_mysql.so
-	}
-}
-
-redland-storage-pgsql_package() {
-	lib32disabled=yes
-	short_desc="${_desc} - PostgreSQL storage backend"
-	pkg_install() {
-		vmove usr/lib/redland/librdf_storage_postgresql.so
-	}
-}
-
+# i586 port: only the sqlite storage backend is built (mysql/pgsql/virtuoso
+# disabled in configure_args to avoid mariadb/postgresql).
 redland-storage-sqlite_package() {
 	lib32disabled=yes
 	short_desc="${_desc} - SQLite storage backend"
 	pkg_install() {
 		vmove usr/lib/redland/librdf_storage_sqlite.so
-	}
-}
-
-redland-storage-virtuoso_package() {
-	lib32disabled=yes
-	short_desc="${_desc} - virtuoso storage backend"
-	pkg_install() {
-		vmove usr/lib/redland/librdf_storage_virtuoso.so
 	}
 }
 

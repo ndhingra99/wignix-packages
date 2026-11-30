@@ -1,0 +1,6 @@
+XBPS_MAKEJOBS=24
+XBPS_ALLOW_RESTRICTED=yes
+XBPS_DISTFILES_FALLBACK="https://sources.voidlinux.org"
+
+# Skip top-level packages whose binpkg already exists (check_existing_pkg); -f still rebuilds.
+XBPS_PRESERVE_PKGS=yes

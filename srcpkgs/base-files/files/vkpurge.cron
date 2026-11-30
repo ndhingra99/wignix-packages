@@ -1,0 +1,4 @@
+#!/bin/sh
+# Removes kernels left in /boot that no package owns and that are not
+# running; /boot is small on these machines.
+exec vkpurge rm all >/dev/null

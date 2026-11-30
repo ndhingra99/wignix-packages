@@ -88,7 +88,7 @@ case "$XBPS_TARGET_MACHINE" in
 esac
 
 case "$XBPS_TARGET_MACHINE" in
-	i686*)    _arch=x86;      _abi=sysv  ;;
+	i?86*)    _arch=x86;      _abi=sysv  ;;
 	x86_64*)  _arch=x86;      _abi=sysv  ;;
 	arm*)     _arch=arm;      _abi=aapcs ;;
 	aarch64*) _arch=arm;      _abi=aapcs ;;

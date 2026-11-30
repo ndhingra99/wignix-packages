@@ -1,22 +1,21 @@
 # Template file for 'st'
 pkgname=st
 version=0.9.3
-revision=1
+revision=2
+_commit=efd271b620fc21ff061063af69f19f82799563f8
 build_style=gnu-makefile
 make_use_env=compliant
 hostmakedepends="pkg-config"
 makedepends="fontconfig-devel libX11-devel libXft-devel"
 depends="ncurses st-terminfo-${version}_${revision}"
 short_desc="Simple terminal implementation for X"
-maintainer="meator <meator.dev@gmail.com>"
+maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT"
-homepage="https://st.suckless.org"
-distfiles="https://dl.suckless.org/${pkgname}/${pkgname}-${version}.tar.gz"
-checksum=9ed9feabcded713d4ded38c8cebf36a3b08f0042ef7934a0e2b2409da56e649b
+homepage="https://github.com/ndhingra99/wignix-st"
+distfiles="https://github.com/ndhingra99/wignix-st/archive/${_commit}.tar.gz"
+checksum=c735b2b05dec36a48438f8555b1228d479f74ce11090b094092bf2acee610be6
 
 pre_build() {
-	vsed -i config.def.h -e 's|Liberation Mono|Monospace|g'
-	[ -e ${FILESDIR}/config.h ] && cp ${FILESDIR}/config.h config.h
 	mkdir -p ${DESTDIR}/usr/share/terminfo
 }
 

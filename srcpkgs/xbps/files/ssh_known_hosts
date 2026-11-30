@@ -1,0 +1,8 @@
+# Replace this file with the repository server's public host key before
+# building. It must be one line: the host name, the key type and the key.
+# Get it once the server is up with:
+#   ssh-keyscan -t ed25519 wignix.net
+#
+# Example (this is not a real key):
+# wignix.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...replace-me
+PLACEHOLDER-REPLACE-WITH-ssh-keyscan-wignix.net

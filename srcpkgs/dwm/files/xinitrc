@@ -1,0 +1,4 @@
+#!/bin/sh
+# X session started by startx: the status text, then the window manager.
+slstatus &
+exec dwm

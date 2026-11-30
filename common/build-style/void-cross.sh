@@ -191,7 +191,7 @@ _void_cross_build_kernel_headers() {
 	cd linux-${ver}
 
 	case "$tgt" in
-		x86_64*|i686*) arch=x86 ;;
+		x86_64*|i?86*) arch=x86 ;;
 		powerpc*) arch=powerpc ;;
 		mips*) arch=mips ;;
 		aarch64*) arch=arm64 ;;
@@ -355,7 +355,7 @@ _void_cross_build_libucontext() {
 
 	case "$tgt" in
 		x86_64*) arch=x86_64 ;;
-		i686*) arch=x86 ;;
+		i?86*) arch=x86 ;;
 		powerpc64*) arch=ppc64 ;;
 		powerpc*) arch=ppc ;;
 		mips*64*) arch=mips64 ;;
