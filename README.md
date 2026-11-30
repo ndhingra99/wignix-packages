@@ -1,7 +1,37 @@
+# WigNix packages
+
+The source packages that build WigNix, the Sandy Bridge fork of Void Linux.
+
+A fork of `void-packages`. It targets the real XBPS architecture
+`x86_64_sandy` (Intel Sandy Bridge floor: AVX, AES-NI, no AVX2/BMI/FMA),
+ships its own kernel (`linux-sandy`) and builds every package here; there
+is no upstream binary repository.
+
+The tree holds the packages WigNix ships together with everything needed
+to build them, so the OS builds from source on a clean machine. The
+scaffolding is unchanged from upstream: `common/`, `etc/` and `xbps-src`.
+
+The work on specific packages lives in its own repository, which the
+templates fetch from:
+
+| repository | what |
+| --- | --- |
+| `wignix-kernel` | the `linux-sandy` kernel patches |
+| `wignix-mesa` | the nvc0 and Vulkan (NVK) patches |
+| `wignix-windowmaker` | the Window Maker fork |
+| `wignix-nouveau` | the Fermi Vulkan port and tests |
+| `wignix-installer` | the installer |
+| `wignix-record` | the screen recorder |
+
+Build with `./xbps-src` as described below, or see the WigNix
+`operations.md` for the full build, test and publish cycle.
+
+---
+
 ## The XBPS source packages collection
 
 This repository contains the XBPS source packages collection to build binary packages
-for the Void Linux distribution.
+for the Void Linux distribution, which WigNix forks.
 
 The included `xbps-src` script will fetch and compile the sources, and install its
 files into a `fake destdir` to generate XBPS binary packages that can be installed
