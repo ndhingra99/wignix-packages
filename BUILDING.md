@@ -8,14 +8,14 @@ The update procedure below reads and rewrites this line.
 
 ## Layout
 
-Checkouts side by side, all on branch `sandy`:
+Two checkouts side by side, both on branch `sandy`:
 
 ```
 wignix-packages/    this tree: templates, xbps-src
-wignix-mklive/      mklive.sh, iso-repo.sh, the live disc tooling
+wignix-mklive/      the lists, the build scripts, the live disc tooling
 ```
 
-Beside them, not in a repository yet, the files that say what ships:
+In `wignix-mklive`:
 
 ```
 pkglist.txt         top-level packages on the disc
@@ -25,13 +25,46 @@ multilib.txt        sources built as 32-bit packages for Steam
 iso-drop.txt        packages moved from the live system to the disc's
                     repository when the disc is over size
 live-include/       files copied over the live system
-keys/module-signing.pem    kernel module signing key
+live-include-headless/    the same for the server disc
+build-all.sh        builds everything the disc needs
+build-multilib.sh, build-multilib-missing.sh    the 32-bit set
+rebuild-chroot.sh   rebuilds the toolchain and the chroot
+kernel-update.sh    newest stable kernel: fetch, build, boot test
+check-shlibs.sh     finds dependents a soname bump left behind
+build-iso.sh        builds the disc
+artcraft/           generator and build queue for the ArtCraft packages
+FIRMWARE.md         the NVIDIA firmware for the live disc
 ```
+
+The scripts write their logs and failure lists to `wignix-mklive/logs/`.
 
 The host is an x86_64 Void system. Packages are built natively for the
 xbps architecture `x86_64_sandy` (`-march=sandybridge`); nothing comes from
 Void's binary repository. `etc/conf` names the repository `sandy`, so
 binaries land in `hostdir/binpkgs/sandy/` (`nonfree/`, `multilib/` below it).
+
+Not in any repository, to be supplied on the build machine:
+
+- `hostdir/keys/module-signing.pem`, the kernel module signing key (below).
+- `wignix-mklive/live-include/usr/lib/firmware/`, NVIDIA firmware for the
+  W520 on the live disc. It is not redistributable; the disc builds and
+  works without it. `FIRMWARE.md` in `wignix-mklive` says what it is for
+  and how to extract it.
+- `wignix-mklive/keys/*.plist`, the public key of the package repository
+  the installed systems update from. Without one the disc installs from
+  itself only.
+- While the `wignix-installer` and `wignix-record` repositories are
+  private, their source tarballs. The templates fetch
+  `github.com/ndhingra99/wignix-<name>/archive/<_commit>.tar.gz`; put the
+  same archive where xbps-src looks for it:
+
+  ```
+  n=installer; c=<_commit>; v=<version>
+  mkdir -p hostdir/sources/wignix-$n-$v
+  git -C ../wignix-$n archive --format=tar \
+      --prefix=wignix-$n-$c/ $c | gzip -n -6 \
+      > hostdir/sources/wignix-$n-$v/$c.tar.gz
+  ```
 
 ## Building the packages
 
@@ -46,17 +79,17 @@ it so nothing from the host leaks into what ships:
 
 ```
 ./xbps-src -A x86_64_sandy bootstrap
-for p in kernel-libc-headers glibc binutils gmp mpfr libmpc gcc; do
-    ./xbps-src -A x86_64_sandy -f pkg $p
-done
-./xbps-src -A x86_64_sandy zap
-./xbps-src -A x86_64_sandy binary-bootstrap
+../wignix-mklive/rebuild-chroot.sh
 cat masterdir-x86_64_sandy/.xbps_chroot_init    # x86_64_sandy
 ```
 
-With a repository already in `hostdir/binpkgs/sandy`, only the last three
-lines are needed. A chroot builds for the architecture written in its
-`.xbps_chroot_init`, whatever `-A` says; check it before using one.
+`rebuild-chroot.sh` builds kernel-libc-headers, glibc, binutils, gmp, mpfr,
+libmpc and gcc with `-f`, then every other package already in the
+repository, and recreates the chroot from the result (`zap`,
+`binary-bootstrap`). With a repository already in `hostdir/binpkgs/sandy`
+only `./xbps-src -A x86_64_sandy binary-bootstrap` is needed. A chroot
+builds for the architecture written in its `.xbps_chroot_init`, whatever
+`-A` says; check it before using one.
 
 ### The module signing key
 
@@ -75,31 +108,35 @@ never committed.
 
 ### The package set
 
-Kernel and its modules first, then the machines, then the list:
-
 ```
-L=x86_64_sandy
-clean() { grep -vE '^\s*(#|$)' "$1"; }
-for p in linux-sandy broadcom-wl tp_smapi-modules \
-    smi2021-modules apfs-modules sandy-sysctl \
-    wignix-installer grub grub-x86_64-efi grub-i386-efi \
-    $(clean ../machines.txt) \
-    $(clean ../pkglist.txt | grep -v -- '-32bit$'); do
-    ./xbps-src -A $L pkg $p || echo $p >> ../failed.txt
-done
+cd ../wignix-mklive
+./build-all.sh > logs/build-all.log 2>&1
+cat logs/build-all.failed
 ```
 
-A rerun only builds what is missing. `librewolf` and `helium` take hours
-each; build them last and never two browsers at once.
+Order: the kernel and its out-of-tree modules, the tools the disc build
+installs (syslinux, grub, memtest86+, mtools, ...), `machines.txt`,
+`pkglist.txt`, the browsers last. A failure is recorded and the run
+continues; a rerun only builds what is missing. `librewolf` and `helium`
+take hours each; never build two browsers at once.
 
-The 32-bit packages for Steam are built in an i686 chroot and land in
-`hostdir/binpkgs/sandy/multilib`:
+The 32-bit packages for Steam are built in an i686 chroot (bootstrapped
+from Void's i686 repository) and land in `hostdir/binpkgs/sandy/multilib`:
 
 ```
-./xbps-src -A i686 binary-bootstrap    # once; from Void's i686 repository
-for p in $(clean ../multilib.txt); do
-    ./xbps-src -A i686 pkg $p
-done
+./build-multilib.sh > logs/build-multilib.log 2>&1
+./build-multilib-missing.sh
+```
+
+The second script dry-runs an install of every `-32bit` entry of
+`pkglist.txt`, adds the sources still missing to `multilib.txt` and builds
+them until nothing is missing. `build-iso.sh` fails on the same missing
+packages otherwise.
+
+One package by hand, from `wignix-packages`:
+
+```
+./xbps-src -A x86_64_sandy pkg <pkg>
 ```
 
 Rules:
@@ -123,16 +160,22 @@ Rules:
 the allow-list `files/sandy.config`, patches from `wignix-kernel`.
 
 ```
-sed -i 's/^version=.*/version=<new>/; s/^revision=.*/revision=1/' \
-    srcpkgs/linux-sandy/template
-./xbps-src -A x86_64_sandy fetch linux-sandy     # reports the new sha256
-./xbps-src -A x86_64_sandy pkg linux-sandy
+cd ../wignix-mklive
+./kernel-update.sh --check    # template version, newest stable
+./kernel-update.sh
 ```
 
-It stops at "patching" when a patch no longer fits, and at configure when
-an allow-list option is dropped. After every kernel build, raise
-`revision=` of `broadcom-wl`, `tp_smapi-modules`, `smi2021-modules` and
-`apfs-modules` and build them again.
+It downloads the new sources, checks them against kernel.org's signed
+sums, sets `version`, `revision=1` and `checksum` in the template, builds
+`linux-sandy`, raises `revision` of `broadcom-wl`, `tp_smapi-modules`,
+`smi2021-modules` and `apfs-modules` and builds them against the new
+kernel, then boots the kernel in QEMU as a Sandy Bridge CPU. The build
+stops at "patching" when a patch no longer fits, and at configure when an
+allow-list option is dropped.
+
+After a change to `files/sandy.config` or a patch only: raise `revision=`,
+`./xbps-src -A x86_64_sandy pkg linux-sandy`, then the four module packages
+the same way.
 
 ## Bringing in upstream changes
 
@@ -200,8 +243,8 @@ Then record the new base (the `Upstream base:` line at the top of this
 file) and rebuild:
 
 - If gcc, glibc, binutils or kernel-libc-headers moved, rebuild the chroot
-  first: the `for` loop, `zap` and `binary-bootstrap` of "The build
-  chroot" above, then every package again with `-f`.
+  first: `../wignix-mklive/rebuild-chroot.sh` (delete
+  `logs/rebuild-chroot.done` there before a new run).
 - Otherwise rebuild what moved. xbps-src skips a package whose binary
   exists at the template's version, so build every changed template that
   has a binary; dependencies come first on their own:
@@ -213,15 +256,17 @@ file) and rebuild:
       ls hostdir/binpkgs/sandy/$p-[0-9]*.xbps \
           hostdir/binpkgs/sandy/nonfree/$p-[0-9]*.xbps \
           >/dev/null 2>&1 || continue
-      ./xbps-src -A x86_64_sandy pkg $p || echo $p >> ../failed.txt
+      ./xbps-src -A x86_64_sandy pkg $p || echo $p >> failed.txt
   done
   ```
 
-  then the package-set loop above, which picks up anything new.
+  then `build-all.sh`, which picks up anything new.
 - A library whose soname changed needs its dependents rebuilt
-  (`revision` plus one each). They show up as "unresolvable shlib" when a
-  dependent is installed; list them with
-  `XBPS_ARCH=x86_64_sandy xbps-query -i --repository=hostdir/binpkgs/sandy -R -X <libpkg>`.
+  (`revision` plus one each). `../wignix-mklive/check-shlibs.sh` prints
+  "<package> <library>" for every library something requires and nothing
+  provides; `XBPS_ARCH=x86_64_sandy xbps-query -i
+  --repository=hostdir/binpkgs/sandy -R -X <libpkg>` lists all dependents
+  of one library package.
 - A package that now needs a template this tree does not have fails with
   "template not found". Fetch it from upstream, with its subpackage links:
 
@@ -247,44 +292,33 @@ remote and no path limit.
 ## Creating the installer disc
 
 The disc is a live system with the installer and a repository of every
-package, so it installs without a network. It is built without root, in a
-user namespace, from the local repository:
+package, so it installs without a network. In `wignix-mklive`, after the
+packages are built:
 
 ```
-W=$PWD/..; R=$PWD/hostdir/binpkgs/sandy
-clean() { grep -vE '^\s*(#|$)' "$1"; }
-export ISO_ARCH=x86_64_sandy
-export ISO_LIMIT=4700000000
-export ISO_REPOS="$R $R/nonfree"
-export ISO_ROOTFS_PKGS="$(clean $W/machines.txt | tr '\n' ' ')"
-export ISO_EXTRA_PKGS="$(clean $W/iso-drop.txt | tr '\n' ' ')"
-export ISO_REPO_SCRIPT=./iso-repo.sh
-export SQUASHFS_ARGS="-Xbcj x86 -Xdict-size 100%"
-PKGS=$(clean $W/pkglist.txt |
-    grep -vxFf <(clean $W/iso-drop.txt; echo :) | tr '\n' ' ')
-cd $W/wignix-mklive
-unshare --map-auto --map-root-user --mount --pid --fork \
-    --kill-child ./mklive.sh -a x86_64_sandy \
-    -r $R -r $R/nonfree -r $R/multilib -r $R/multilib/nonfree \
-    -v linux-sandy -T "WigNix sandy" -s xz -i zstd \
-    -I $W/live-include -o $W/wignix-sandy-$(date -u +%Y%m%d).iso \
-    -C "radeon.si_support=0 amdgpu.si_support=1 amdgpu.gpu_recovery=1 intel_iommu=off reboot=pci" \
-    -p "wignix-installer dialog cryptsetup lvm2 mdadm grub-i386-efi grub-x86_64-efi $PKGS" \
-    -S "dbus dhcpcd wpa_supplicant acpid chronyd zramen iptables ip6tables elogind cronie"
+./build-iso.sh             # iso/wignix-sandy-<date>.iso
+./build-iso.sh headless    # iso/wignix-sandy-headless-<date>.iso
 ```
 
-- The disc must stay under `ISO_LIMIT` (a DVD). When it is over, name the
-  largest optional packages in `iso-drop.txt`: they leave the live system
-  and stay installable from the disc's repository.
-- The kernel command line (`-C`) is what the Mac Pro 6,1 needs to boot
-  the live system; it is harmless on the W520.
-- The initramfs must be zstd (`-i zstd`): it is the only compression
-  `linux-sandy` unpacks.
+It needs no root: it runs `mklive.sh` in a user namespace against
+`../wignix-packages/hostdir/binpkgs/sandy`.
+
+- The disc must stay under 4.7 GB (a DVD) and the script fails when it is
+  over. Name the largest optional packages in `iso-drop.txt`: they leave
+  the live system and stay installable from the disc's repository.
+- The `machines.txt` packages ride inside the live system as a small
+  repository; the installer installs the one that matches the machine.
+- `live-include/` logs `wig` in on the first console and starts X. The
+  headless disc adds `live-include-headless/`: no X, sshd on with password
+  logins, port 22 open.
+- The live kernel command line is what the Mac Pro 6,1 needs to boot; it
+  is harmless on the W520.
+- The initramfs is zstd, the only compression `linux-sandy` unpacks.
 
 Write it to a DVD or a USB stick:
 
 ```
-dd if=wignix-sandy-<date>.iso of=/dev/sdX bs=4M conv=fsync
+dd if=iso/wignix-sandy-<date>.iso of=/dev/sdX bs=4M conv=fsync
 ```
 
 The disc installs to the internal drive with `sudo wignix-installer` from
