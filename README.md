@@ -1,7 +1,46 @@
+# WigNix packages
+
+The source packages that build WigNix i586, the Pentium MMX fork of Void
+Linux for the IBM ThinkPad 770.
+
+A fork of `void-packages`. It targets the real XBPS architecture `i586`
+(`-march=pentium-mmx`: no CMOV, no SSE, no PAE), ships its own kernel
+(`linux-i586`, Linux 6.18 LTS) and cross-builds every package here from an
+x86_64 host; nothing comes from Void's i686 repository.
+
+The tree holds the packages the image ships together with everything
+needed to build them. The scaffolding is upstream's `common/`, `etc/` and
+`xbps-src`, with the `i586` architecture added to it.
+
+What is specific to the machine:
+
+| package | what |
+| --- | --- |
+| `linux-i586` | the kernel: frozen configuration, PC Card, PnP BIOS, APM, vesafb |
+| `tp770-modifications` | CS4232 sound setup, kernel command line, GRUB video mode |
+| `xf86-video-trident` | the Cyber9397 driver with its X configuration |
+| `wignix-growroot` | grows `/` to the whole drive on the first boot |
+| `dwm`, `st`, `dmenu`, `slstatus` | the desktop, built from the WigNix forks |
+
+Related repositories, all on branch `i586`:
+
+| repository | what |
+| --- | --- |
+| `wignix-mklive` | the package list and the disk image tool |
+| `wignix-kernel` | the kernel configuration |
+| `wignix-dwm`, `wignix-st`, `wignix-dmenu`, `wignix-slstatus` | the desktop programs |
+| `wignix-utilities` | the machine packages on their own |
+
+[BUILDING.md](./BUILDING.md) describes building the packages, bringing in
+upstream changes and creating the disk image. The rest of this file is
+upstream's description of `xbps-src`.
+
+---
+
 ## The XBPS source packages collection
 
 This repository contains the XBPS source packages collection to build binary packages
-for the Void Linux distribution.
+for the Void Linux distribution, which WigNix forks.
 
 The included `xbps-src` script will fetch and compile the sources, and install its
 files into a `fake destdir` to generate XBPS binary packages that can be installed
