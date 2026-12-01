@@ -15,8 +15,10 @@ checksum=ec8c2e4d595863b5748c10d9ada1d51ac1da6f910a9d31682acd1a477310c64e
 hostmakedepends="pkgconf"
 checkdepends="kyua"
 makedepends="zlib-devel openssl-devel libarchive-devel"
-# openssh: the repository is reached over ssh:// (patches/0001-ssh-transport.patch).
-depends="ca-certificates xbps-triggers openssh"
+# The repository is reached over ssh:// (patches/0001-ssh-transport.patch)
+# with the ssh client base-system installs; xbps is a bootstrap package and
+# cannot depend on openssh, which is not.
+depends="ca-certificates xbps-triggers"
 
 make_dirs="/etc/xbps.d 0755 root root"
 
