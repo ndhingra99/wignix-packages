@@ -10,7 +10,7 @@ license="BSD-2-Clause"
 homepage="https://github.com/ndhingra99/wignix-installer"
 _commit=815a20b9cef1a9704a6a6aec19eb836335146409
 distfiles="https://github.com/ndhingra99/wignix-installer/archive/${_commit}.tar.gz"
-checksum=5dcd6f2f1ddd3cbbf4c34365cbd559c372cf63c8f2be8c79f1211c6305c12781
+checksum=bcba5081cc426c5a51421bb5990b1d413d0a32a5e4b2cd0547ba68afc327aa52
 
 do_install() {
 	vbin wignix-installer
