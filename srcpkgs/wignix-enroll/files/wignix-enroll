@@ -1,0 +1,42 @@
+#!/bin/sh
+# Enrols this user's SSH key with the WigNix package repository, so that
+# xbps can read ssh://repo@wignix.net. Run it as the user who runs
+# "sudo xbps-install": xbps connects with that user's key.
+HOST=${WIGNIX_HOST:-wignix.net}
+PORT=${WIGNIX_PORT:-22}
+KNOWN="/etc/xbps.d/ssh_known_hosts /usr/share/xbps.d/ssh_known_hosts"
+KNOWN="$KNOWN /etc/ssh/ssh_known_hosts"
+
+if [ -n "$SUDO_UID" ] || [ -n "$DOAS_USER" ]; then
+	echo "wignix-enroll: run it without sudo" >&2
+	exit 1
+fi
+
+# The same connection xbps makes: default keys, strict host key check.
+run() {
+	ssh -T -x -a -p "$PORT" -oStrictHostKeyChecking=yes \
+	    -oUpdateHostKeys=no -oGlobalKnownHostsFile="$KNOWN" \
+	    -oConnectTimeout=30 "$@"
+}
+
+have=
+for k in id_ed25519 id_ecdsa id_rsa; do
+	[ -f "$HOME/.ssh/$k" ] && have=1
+done
+ssh-add -l >/dev/null 2>&1 && have=1
+if [ -z "$have" ]; then
+	mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+	ssh-keygen -q -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519" || exit 1
+	echo "created $HOME/.ssh/id_ed25519"
+fi
+
+run -l enroll "$HOST" || {
+	echo "wignix-enroll: enrolment failed" >&2
+	exit 1
+}
+if run -l repo -s "$HOST" sftp </dev/null >/dev/null 2>&1; then
+	echo "the repository accepts this key"
+else
+	echo "wignix-enroll: the repository does not accept the key" >&2
+	exit 1
+fi
