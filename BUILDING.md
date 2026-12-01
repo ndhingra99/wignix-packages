@@ -11,9 +11,8 @@ The update procedure below reads and rewrites this line.
 Two checkouts side by side, both on branch `i586`:
 
 ```
-wignix-packages/    this tree: templates, xbps-src
-wignix-mklive/      pkglist.txt, build-closure.sh, mkimg.sh, test-img.sh,
-                    publish-repo.sh
+wignix-packages/    this tree: templates, xbps-src, publish-repo.sh
+wignix-mklive/      pkglist.txt, build-closure.sh, mkimg.sh, test-img.sh
 ```
 
 The host is an x86_64 Void system. Everything is cross-built for the xbps
@@ -234,21 +233,22 @@ to the whole drive.
 
 ## Publishing the repository
 
-Installed machines update from `ssh://repo@wignix.net/i586`. In
-`wignix-mklive`, with both trees committed:
+Installed machines update from `ssh://repo@wignix.net/i586`. In this
+tree, with it and `wignix-mklive` committed:
 
 ```
 ./publish-repo.sh
 ```
 
 It stages the closure of `pkglist.txt` with the corresponding source
-under `repo-publish/i586/`, signs that copy with
-`keys/wignix-i586-privkey.pem` (created on the first run; keep it, it is
-in no repository), writes the public half to `keys/`, and rsyncs the copy
+under `hostdir/repo-publish/i586/`, signs that copy with
+`wignix-mklive/keys/wignix-i586-privkey.pem` (created on the first run;
+keep it, it is in no repository), writes the public half to
+`wignix-mklive/keys/`, and rsyncs the copy
 to `publish@wignix.net:i586/`. The SSH key of whoever runs it has to be
 the one given to the server's `setup.sh`.
 
 `mkimg.sh` puts the key from `keys/` into the image, so build the image
 after the first publish. A machine gets access by running `wignix-enroll`
 once as its user: it enrols that user's SSH key with the server. The
-server side is in `wignix-utilities`, `server/README.md`.
+server side is in `wignix-website`, `server/README.md`.

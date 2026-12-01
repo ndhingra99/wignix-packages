@@ -11,6 +11,7 @@
 !/.gitignore
 !/.mailmap
 !/BUILDING.md
+!/publish-repo.sh
 !/CONTRIBUTING.md
 !/COPYING
 !/Manual.md
