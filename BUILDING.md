@@ -327,23 +327,23 @@ the live session.
 
 ## Publishing the repository
 
-Installed machines update from `ssh://repo@wignix.net/sandy`. In
-`wignix-mklive`, with both trees committed:
+Installed machines update from `ssh://repo@wignix.net/sandy`. In this
+tree, with it and `wignix-mklive` committed:
 
 ```
 ./publish-repo.sh
 ```
 
 It stages the closure of `pkglist.txt` and `machines.txt` with the
-corresponding source under `repo-publish/sandy/`, signs that copy with
-`keys/wignix-sandy-privkey.pem`, writes the public half to `keys/` for
-the next disc, and rsyncs the copy to `publish@wignix.net:sandy/`. The
+corresponding source under `hostdir/repo-publish/sandy/`, signs that
+copy with `wignix-mklive/keys/wignix-sandy-privkey.pem`, writes the
+public half to `wignix-mklive/keys/` for the next disc, and rsyncs the copy to `publish@wignix.net:sandy/`. The
 SSH key of whoever runs it has to be the one given to the server's
 `setup.sh`.
 
 A machine gets access by running `wignix-enroll` once as its user: it
 enrols that user's SSH key with the server. The server side is in
-`wignix-utilities`, `server/README.md`.
+`wignix-website`, `server/README.md`.
 
 A disc built before the first publish has no key in `keys/`; build the
 disc after publishing.
