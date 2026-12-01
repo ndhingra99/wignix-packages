@@ -50,9 +50,10 @@ Not in any repository, to be supplied on the build machine:
   W520 on the live disc. It is not redistributable; the disc builds and
   works without it. `FIRMWARE.md` in `wignix-mklive` says what it is for
   and how to extract it.
-- `wignix-mklive/keys/*.plist`, the public key of the package repository
-  the installed systems update from. Without one the disc installs from
-  itself only.
+- `wignix-mklive/keys/wignix-sandy-privkey.pem`, the key the published
+  repository is signed with, and `keys/*.plist`, its public half, which
+  the disc trusts. `publish-repo.sh` creates both. Without a plist the
+  disc installs from itself only.
 - While the `wignix-installer` and `wignix-record` repositories are
   private, their source tarballs. The templates fetch
   `github.com/ndhingra99/wignix-<name>/archive/<_commit>.tar.gz`; put the
@@ -323,3 +324,26 @@ dd if=iso/wignix-sandy-<date>.iso of=/dev/sdX bs=4M conv=fsync
 
 The disc installs to the internal drive with `sudo wignix-installer` from
 the live session.
+
+## Publishing the repository
+
+Installed machines update from `ssh://repo@wignix.net/sandy`. In
+`wignix-mklive`, with both trees committed:
+
+```
+./publish-repo.sh
+```
+
+It stages the closure of `pkglist.txt` and `machines.txt` with the
+corresponding source under `repo-publish/sandy/`, signs that copy with
+`keys/wignix-sandy-privkey.pem`, writes the public half to `keys/` for
+the next disc, and rsyncs the copy to `publish@wignix.net:sandy/`. The
+SSH key of whoever runs it has to be the one given to the server's
+`setup.sh`.
+
+A machine gets access by running `wignix-enroll` once as its user: it
+enrols that user's SSH key with the server. The server side is in
+`wignix-utilities`, `server/README.md`.
+
+A disc built before the first publish has no key in `keys/`; build the
+disc after publishing.

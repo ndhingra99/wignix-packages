@@ -1,0 +1,13 @@
+# Template file for 'wignix-enroll'
+pkgname=wignix-enroll
+version=1
+revision=1
+depends="openssh"
+short_desc="Enrols a user's SSH key with the WigNix package repository"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net"
+
+do_install() {
+	vbin ${FILESDIR}/wignix-enroll
+}
