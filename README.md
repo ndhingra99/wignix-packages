@@ -106,7 +106,7 @@ Bootstrapping from binary packages will be done automatically when first buildin
 a package, but it can be done manually with:
 
 ```
-$ ./xbps-src binary-bootstrap
+$ ./xbps-src -A x86_64 binary-bootstrap
 ```
 
 Build a package by specifying the `pkg` target and the package name:
@@ -498,7 +498,7 @@ Clone the `void-packages` git repository:
 
 and `xbps-src` should be fully functional; optionally, start the `bootstrap` process, i.e:
 
-    $ ./xbps-src binary-bootstrap
+    $ ./xbps-src -A x86_64 binary-bootstrap
 
 The default masterdir is created in the current working directory, i.e. `void-packages/masterdir-<arch>`, where `<arch>` for the default masterdir is is the native xbps architecture.
 
@@ -507,8 +507,8 @@ The default masterdir is created in the current working directory, i.e. `void-pa
 
 If for some reason you must update xbps-src and the `bootstrap-update` target is not enough, it's possible to recreate a masterdir with two simple commands (please note that `zap` keeps your `ccache/distcc/host` directories intact):
 
-    $ ./xbps-src zap
-    $ ./xbps-src binary-bootstrap
+    $ ./xbps-src -A x86_64 zap
+    $ ./xbps-src -A x86_64 binary-bootstrap
 
 <a name="updating-masterdir"></a>
 ### Keeping your masterdir uptodate

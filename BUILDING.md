@@ -16,9 +16,12 @@ wignix-mklive/      pkglist.txt, build-closure.sh, mkimg.sh, test-img.sh,
                     publish-repo.sh
 ```
 
-The host is an x86_64 Void system. Everything is cross-built for the xbps
-architecture `i586` (`-march=pentium-mmx`: no CMOV, no SSE, no PAE); no
-binary comes from Void's i686 repository.
+The host is an x86_64 Void system or a WigNix sandy machine. Everything is
+cross-built for the xbps architecture `i586` (`-march=pentium-mmx`: no
+CMOV, no SSE, no PAE); no binary comes from Void's i686 repository. The
+build chroot is Void's plain `x86_64` one, from Void's repository, which
+is why every command passes `-A x86_64`: a sandy machine would otherwise
+look for an `x86_64_sandy` chroot this tree does not have.
 
 Host tools: `git`, `xbps`, `e2fsprogs`, `util-linux`, `bsdtar`; for the
 test, `qemu-system-i386`.
@@ -28,7 +31,7 @@ test, `qemu-system-i386`.
 Once per checkout, the x86_64 build chroot:
 
 ```
-./xbps-src binary-bootstrap
+./xbps-src -A x86_64 binary-bootstrap
 ```
 
 Then the whole set:
@@ -52,7 +55,7 @@ logs/pkgs/<entry>.log          the build log of that entry
 One package by hand:
 
 ```
-./xbps-src -a i586 pkg <pkg>
+./xbps-src -A x86_64 -a i586 pkg <pkg>
 ```
 
 Rules:
@@ -61,7 +64,7 @@ Rules:
   `revision=`. `etc/conf` sets `XBPS_PRESERVE_PKGS=yes`, so an existing
   binary at the same version is never rebuilt.
 - After fixing a package that failed as a dependency, run
-  `./xbps-src -a i586 clean <pkg>`; otherwise the stale build directory
+  `./xbps-src -A x86_64 -a i586 clean <pkg>`; otherwise the stale build directory
   resumes past the step you fixed.
 - A template in a fork-changed state carries upstream's `revision` plus one.
 - Do not list gcc runtime libraries (`libquadmath-devel`, `libgcc-devel`,
@@ -107,7 +110,7 @@ RDRAND check).
 
 1. Set `version=` and `revision=1` in the template, and the second
    `checksum` to the sha256 of `patch-<version>.xz` from kernel.org.
-2. `./xbps-src -a i586 pkg linux-i586`. The template runs `olddefconfig`
+2. `./xbps-src -A x86_64 -a i586 pkg linux-i586`. The template runs `olddefconfig`
    and stops if a required option is lost (M586MMX, PCMCIA, PNPBIOS, APM,
    vesafb, ...) or a forbidden one appears (CMOV, PAE, Bluetooth, IPv6).
 3. Store the configuration the build produced:
@@ -180,8 +183,8 @@ cd ../wignix-mklive && ./build-closure.sh
 ```
 
 - If gcc, glibc, binutils or kernel-libc-headers moved, start clean:
-  remove `hostdir/binpkgs/i586`, run `./xbps-src zap` and
-  `./xbps-src binary-bootstrap`, then `build-closure.sh`.
+  remove `hostdir/binpkgs/i586`, run `./xbps-src -A x86_64 zap` and
+  `./xbps-src -A x86_64 binary-bootstrap`, then `build-closure.sh`.
 - A package that now needs a template this tree does not have fails with
   "template not found". Fetch it from upstream, with its subpackage links:
 
