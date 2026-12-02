@@ -293,8 +293,9 @@ remote and no path limit.
 ## Creating the installer disc
 
 The disc is a live system with the installer and a repository of every
-package, so it installs without a network. In `wignix-mklive`, after the
-packages are built:
+package, so it installs without a network. The build host supplies
+`mksquashfs` and `xorriso` (Void packages `squashfs-tools`, `xorriso`). In
+`wignix-mklive`, after the packages are built:
 
 ```
 ./build-iso.sh             # iso/wignix-sandy-<date>.iso
