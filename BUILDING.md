@@ -294,8 +294,8 @@ remote and no path limit.
 
 The disc is a live system with the installer and a repository of every
 package, so it installs without a network. The build host supplies
-`mksquashfs` and `xorriso` (Void packages `squashfs-tools`, `xorriso`). In
-`wignix-mklive`, after the packages are built:
+`mksquashfs` and `xorriso` (packages `squashfs-tools`, `xorriso`, both on
+the package list). In `wignix-mklive`, after the packages are built:
 
 ```
 ./build-iso.sh             # iso/wignix-sandy-<date>.iso
@@ -354,6 +354,44 @@ enrols that user's SSH key with the server. The server side is in
 
 A disc built before the first publish has no key in `keys/`; build the
 disc after publishing.
+
+## Building on a WigNix machine, moving the build
+
+A machine installed from the sandy disc can build every branch: sandy and
+tiger natively, i586 as a cross build. The package list carries what the
+tools need (`git`, `base-devel`, `bsdtar`, `rsync`, `squashfs-tools`,
+`xorriso`, `qemu`, `curl`), and the kernel allows the user namespaces
+xbps-src and the image scripts run in. The build user needs an entry in
+`/etc/subuid` and `/etc/subgid` (`useradd` writes one).
+
+Every command in this file is the same there. The i586 tree's host
+chroot and the 32-bit chroot come from Void's `x86_64` and `i686`
+repositories on any machine (`-A x86_64`, `-A i686`); those two need the
+network.
+
+To move the work to another machine, copy the whole directory; the build
+chroots are left out and recreated:
+
+```
+rsync -aH --exclude='masterdir-*' \
+    old:wignix/ ~/wignix/
+cd ~/wignix/sandy/wignix-packages
+./xbps-src -A x86_64_sandy binary-bootstrap
+cat masterdir-x86_64_sandy/.xbps_chroot_init    # x86_64_sandy
+cd ../wignix-mklive
+./build-all.sh > logs/build-all.log 2>&1
+```
+
+`hostdir/` travels with the copy: the built packages, the downloaded
+sources and `hostdir/keys/module-signing.pem`. `binary-bootstrap` takes
+the chroot from the packages already built, so nothing is bootstrapped
+from source again, and `build-all.sh` continues with what is missing. A
+package that was being built when the copy was taken is simply built
+again. `wignix-mklive/keys/` (the repository signing key) is not in git
+either and comes with the copy.
+
+For i586, in `~/wignix/i586/wignix-packages`: `./xbps-src -A x86_64
+binary-bootstrap`, then `build-closure.sh` as usual.
 
 ## The X1 Nano (tiger)
 
