@@ -335,8 +335,14 @@ Installed machines update from `ssh://repo@wignix.net/sandy`. In
 ./publish-repo.sh
 ```
 
-It stages the closure of `pkglist.txt` and `machines.txt` with the
-corresponding source under `repo-publish/sandy/`, signs that copy with
+With the X1 Nano disc in use, publish its list as well:
+
+```
+./publish-repo.sh ../../tiger/wignix-mklive/pkglist.txt
+```
+
+It stages the closure of `pkglist.txt` and `machines.txt` (and of each
+list given) with the corresponding source under `repo-publish/sandy/`, signs that copy with
 `keys/wignix-sandy-privkey.pem`, writes the public half to `keys/` for
 the next disc, and rsyncs the copy to `publish@wignix.net:sandy/`. The
 SSH key of whoever runs it has to be the one given to the server's
@@ -348,3 +354,36 @@ enrols that user's SSH key with the server. The server side is in
 
 A disc built before the first publish has no key in `keys/`; build the
 disc after publishing.
+
+## The X1 Nano (tiger)
+
+The ThinkPad X1 Nano Gen 1 runs the sandy packages unchanged; a Tiger
+Lake CPU has every instruction they use. What it has of its own lives in
+this tree and is published in the same repository:
+
+- `linux-tiger`: the kernel, with its own allow-list
+  (`srcpkgs/linux-tiger/files/tiger.config`) and compiled
+  `-march=tigerlake`. A kernel is never run on the build host, so it
+  builds anywhere. It conflicts with `linux-sandy`.
+- `x1nano-modifications`: the machine package.
+- `intel-media-driver`, `intel-gmmlib`, `alsa-tools`, `python3-alsa`:
+  unchanged Void templates the X1 Nano list needs.
+
+Its disc is built from the `tiger` branch of `wignix-mklive`, checked out
+beside the sandy directory:
+
+```
+wignix/sandy/wignix-packages    this tree
+wignix/tiger/wignix-mklive      pkglist.txt, build-all.sh, build-iso.sh
+wignix/tiger/wignix-kernel      the kernel source the template's patches mirror
+```
+
+```
+cd ../../tiger/wignix-mklive
+./build-all.sh > logs/build-all.log 2>&1    # after the sandy build
+./build-iso.sh
+```
+
+`build-all.sh` there builds its list in this tree; after a sandy build
+that is the kernel and the few packages above. `kernel-update.sh` there
+moves `linux-tiger` to a newer release.

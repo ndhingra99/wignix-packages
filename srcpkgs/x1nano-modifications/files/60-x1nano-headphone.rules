@@ -1,0 +1,4 @@
+# ThinkPad X1 Nano Gen 1: the headphone jack carries a buzz that follows CPU
+# load until pin 0x1d of the ALC287 codec is switched off. Applied when the
+# codec's hwdep node appears.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="hwC0D0", ATTRS{vendor}=="0x8086", ATTRS{device}=="0xa0c8", RUN+="/usr/bin/hda-verb /dev/snd/hwC0D0 0x1d SET_PIN_WIDGET_CONTROL 0x0"

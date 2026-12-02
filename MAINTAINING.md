@@ -70,8 +70,9 @@ A patch that no longer applies stops the build at "patching". Refresh it:
 | wmtime wmtrash wmwebcam wmspaceweather | github.com/window-maker/dockapps, shared `_commit` | bump the commit in all four |
 | nouveau-firmware | extraction from the NVIDIA 325.15 driver | fixed |
 | linux-sandy | kernel.org stable | `kernel-update.sh` in `wignix-mklive` |
+| linux-tiger | kernel.org stable | `kernel-update.sh` in `wignix-mklive`, branch `tiger`; keep it on the same release as linux-sandy |
 | wignix-installer, wignix-record | the `wignix-installer` and `wignix-record` repositories, `_commit` | |
-| wignix-display, wignix-fan, wignix-vnc, w520-modifications, macpro2013-modifications, sandy-sysctl, wmaker-desktop | this tree (`files/`) | no upstream; `revision+1` on change |
+| wignix-display, wignix-fan, wignix-vnc, w520-modifications, macpro2013-modifications, x1nano-modifications, sandy-sysctl, wmaker-desktop | this tree (`files/`) | no upstream; `revision+1` on change |
 
 ## Void packages this branch changes
 

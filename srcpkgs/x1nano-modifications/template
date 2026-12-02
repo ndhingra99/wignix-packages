@@ -1,0 +1,16 @@
+# Template file for 'x1nano-modifications'
+pkgname=x1nano-modifications
+version=1
+revision=1
+depends="linux-tiger tlp mesa-dri mesa-vulkan-intel mesa-vaapi intel-media-driver
+ libva-utils linux-firmware-intel linux-firmware-network sof-firmware
+ alsa-ucm-conf alsa-tools"
+short_desc="ThinkPad X1 Nano Gen 1 tuning: Iris Xe video decode, headphone-jack fix"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net"
+
+do_install() {
+	vinstall ${FILESDIR}/60-x1nano-headphone.rules 644 usr/lib/udev/rules.d
+	vinstall ${FILESDIR}/mpv.conf 644 etc/mpv
+}
