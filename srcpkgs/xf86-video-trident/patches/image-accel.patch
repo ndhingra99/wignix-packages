@@ -1,0 +1,630 @@
+diff -urN a/src/Makefile.am b/src/Makefile.am
+--- a/src/Makefile.am	2026-12-03 22:45:21.970883594 -0800
++++ b/src/Makefile.am	2026-12-04 08:52:57.651439228 -0800
+@@ -33,6 +33,8 @@
+         blade_exa.c \
+         blade_xaa.c \
+         compat-api.h \
++        image_direct.c \
++        image_exa.c \
+         image_xaa.c \
+         pci_rename.h \
+         tgui_xaa.c \
+diff -urN a/src/image_direct.c b/src/image_direct.c
+--- a/src/image_direct.c	1969-12-31 16:00:00.000000000 -0800
++++ b/src/image_direct.c	2026-12-04 08:54:17.669087468 -0800
+@@ -0,0 +1,343 @@
++/*
++ * 2D acceleration for the Cyber9397's Image engine without EXA or XAA.
++ *
++ * fb draws everything. Only what the engine does well on the visible screen is
++ * taken over: moving windows, copies between windows and solid fills. Every
++ * operation waits for the engine, so the CPU never races it.
++ */
++#ifdef HAVE_CONFIG_H
++#include "config.h"
++#endif
++
++#include "xf86.h"
++#include "xf86_OSproc.h"
++#include "gcstruct.h"
++#include "windowstr.h"
++#include "pixmapstr.h"
++#include "regionstr.h"
++#include "privates.h"
++#include "mi.h"
++
++#include "trident.h"
++#include "trident_regs.h"
++
++#define ROP_COPY	0xCC
++
++typedef struct {
++    CreateGCProcPtr CreateGC;
++    CopyWindowProcPtr CopyWindow;
++    CloseScreenProcPtr CloseScreen;
++} DirectScreen;
++
++typedef struct {
++    const GCFuncs *funcs;
++    const GCOps *ops;		/* fb's ops while ours are installed, or NULL */
++    GCOps mine;
++} DirectGC;
++
++static DevPrivateKeyRec gcKey;
++static DirectScreen screens[MAXSCREENS];
++static const GCFuncs directFuncs;
++
++#define GCPRIV(gc) ((DirectGC *)dixLookupPrivate(&(gc)->devPrivates, &gcKey))
++
++static void
++Wait(TRIDENTPtr pTrident)
++{
++    int busy, count = 5000000;
++
++    for (;;) {
++        IMAGEBUSY(busy);
++        if (busy == 0)
++            return;
++        if (--count == 0) {
++            ErrorF("Trident: Image engine time-out.\n");
++            IMAGE_OUT(0x2164, 0x80000000);
++            return;
++        }
++    }
++}
++
++/* Is this a window whose pixels are the visible screen, and do we own it? */
++static Bool
++OnScreen(DrawablePtr d)
++{
++    ScreenPtr s = d->pScreen;
++
++    return d->type == DRAWABLE_WINDOW && xf86ScreenToScrn(s)->vtSema &&
++        (*s->GetWindowPixmap)((WindowPtr)d) == (*s->GetScreenPixmap)(s);
++}
++
++static Bool
++Plain(DrawablePtr d, GCPtr gc)
++{
++    unsigned long all = (1UL << d->depth) - 1;
++
++    return gc->alu == GXcopy && (gc->planemask & all) == all;
++}
++
++/* miCopyProc: each box is a destination; its source is dx,dy away. */
++static void
++CopyBoxes(DrawablePtr src, DrawablePtr dst, GCPtr gc, BoxPtr box, int n,
++          int dx, int dy, Bool reverse, Bool upsidedown, Pixel plane,
++          void *closure)
++{
++    ScrnInfoPtr pScrn = xf86ScreenToScrn(dst->pScreen);
++    TRIDENTPtr pTrident = TRIDENTPTR(pScrn);
++    /*
++     * The engine runs both axes forwards or both backwards. When rows differ
++     * only their order matters; within one row only the column order does.
++     */
++    Bool back = dy ? dy < 0 : dx < 0;
++
++    IMAGE_OUT(0x2120, 0x80000000);
++    IMAGE_OUT(0x2120, 0x90000000 | ROP_COPY);
++    for (; n--; box++) {
++        CARD32 d1 = (box->y1 << 16) | box->x1;
++        CARD32 d2 = ((box->y2 - 1) << 16) | (box->x2 - 1);
++        CARD32 s1 = ((box->y1 + dy) << 16) | (box->x1 + dx);
++        CARD32 s2 = ((box->y2 - 1 + dy) << 16) | (box->x2 - 1 + dx);
++
++        IMAGE_OUT(0x2100, back ? s2 : s1);
++        IMAGE_OUT(0x2104, back ? s1 : s2);
++        IMAGE_OUT(0x2108, back ? d2 : d1);
++        IMAGE_OUT(0x210C, back ? d1 : d2);
++        IMAGE_OUT(0x2124, 0x80000000 | (1 << 7) | (1 << 22) | (1 << 10) |
++                          (back ? 1 << 2 : 0));
++        Wait(pTrident);
++    }
++}
++
++static RegionPtr
++DirectCopyArea(DrawablePtr src, DrawablePtr dst, GCPtr gc, int sx, int sy,
++               int w, int h, int dx, int dy)
++{
++    if (OnScreen(src) && OnScreen(dst) && Plain(dst, gc))
++        return miDoCopy(src, dst, gc, sx, sy, w, h, dx, dy, CopyBoxes, 0, 0);
++    return (*GCPRIV(gc)->ops->CopyArea)(src, dst, gc, sx, sy, w, h, dx, dy);
++}
++
++static void
++DirectPolyFillRect(DrawablePtr d, GCPtr gc, int nrect, xRectangle *rect)
++{
++    ScrnInfoPtr pScrn = xf86ScreenToScrn(d->pScreen);
++    TRIDENTPtr pTrident = TRIDENTPTR(pScrn);
++    RegionPtr clip = gc->pCompositeClip;
++    CARD32 color = gc->fgPixel;
++
++    if (!OnScreen(d) || !Plain(d, gc) || gc->fillStyle != FillSolid) {
++        (*GCPRIV(gc)->ops->PolyFillRect)(d, gc, nrect, rect);
++        return;
++    }
++    REPLICATE(color);
++    IMAGE_OUT(0x2120, 0x80000000);
++    IMAGE_OUT(0x2120, 0x90000000 | ROP_COPY);
++    IMAGE_OUT(0x2144, color);
++    for (; nrect--; rect++) {
++        int x1 = d->x + rect->x, y1 = d->y + rect->y;
++        int x2 = x1 + rect->width, y2 = y1 + rect->height;
++        BoxPtr box = RegionRects(clip);
++        int n = RegionNumRects(clip);
++
++        for (; n--; box++) {
++            int l = max(x1, box->x1), t = max(y1, box->y1);
++            int r = min(x2, box->x2), b = min(y2, box->y2);
++
++            if (l >= r || t >= b)
++                continue;
++            IMAGE_OUT(0x2108, (t << 16) | l);
++            IMAGE_OUT(0x210C, ((b - 1) << 16) | (r - 1));
++            IMAGE_OUT(0x2124, 0x80000000 | (3 << 22) | (1 << 10) | (1 << 9));
++            Wait(pTrident);
++        }
++    }
++}
++
++/* GC wrapping: our ops are installed only on GCs validated for a window. */
++static void
++Unwrap(GCPtr gc)
++{
++    DirectGC *p = GCPRIV(gc);
++
++    gc->funcs = p->funcs;
++    if (p->ops)
++        gc->ops = p->ops;
++}
++
++static void
++Wrap(GCPtr gc)
++{
++    DirectGC *p = GCPRIV(gc);
++
++    p->funcs = gc->funcs;
++    gc->funcs = &directFuncs;
++    if (p->ops) {
++        p->ops = gc->ops;
++        p->mine = *gc->ops;
++        p->mine.CopyArea = DirectCopyArea;
++        p->mine.PolyFillRect = DirectPolyFillRect;
++        gc->ops = &p->mine;
++    }
++}
++
++static void
++DirectValidateGC(GCPtr gc, unsigned long changes, DrawablePtr d)
++{
++    Unwrap(gc);
++    (*gc->funcs->ValidateGC)(gc, changes, d);
++    GCPRIV(gc)->ops = d->type == DRAWABLE_WINDOW ? gc->ops : NULL;
++    Wrap(gc);
++}
++
++static void
++DirectChangeGC(GCPtr gc, unsigned long mask)
++{
++    Unwrap(gc);
++    (*gc->funcs->ChangeGC)(gc, mask);
++    Wrap(gc);
++}
++
++static void
++DirectCopyGC(GCPtr src, unsigned long mask, GCPtr dst)
++{
++    Unwrap(dst);
++    (*dst->funcs->CopyGC)(src, mask, dst);
++    Wrap(dst);
++}
++
++static void
++DirectDestroyGC(GCPtr gc)
++{
++    Unwrap(gc);
++    (*gc->funcs->DestroyGC)(gc);
++    Wrap(gc);
++}
++
++static void
++DirectChangeClip(GCPtr gc, int type, void *value, int nrects)
++{
++    Unwrap(gc);
++    (*gc->funcs->ChangeClip)(gc, type, value, nrects);
++    Wrap(gc);
++}
++
++static void
++DirectDestroyClip(GCPtr gc)
++{
++    Unwrap(gc);
++    (*gc->funcs->DestroyClip)(gc);
++    Wrap(gc);
++}
++
++static void
++DirectCopyClip(GCPtr dst, GCPtr src)
++{
++    Unwrap(dst);
++    (*dst->funcs->CopyClip)(dst, src);
++    Wrap(dst);
++}
++
++static const GCFuncs directFuncs = {
++    DirectValidateGC, DirectChangeGC, DirectCopyGC, DirectDestroyGC,
++    DirectChangeClip, DirectDestroyClip, DirectCopyClip
++};
++
++static Bool
++DirectCreateGC(GCPtr gc)
++{
++    ScreenPtr s = gc->pScreen;
++    DirectScreen *ds = &screens[s->myNum];
++    Bool ret;
++
++    s->CreateGC = ds->CreateGC;
++    ret = (*s->CreateGC)(gc);
++    s->CreateGC = DirectCreateGC;
++    if (ret) {
++        GCPRIV(gc)->ops = NULL;
++        Wrap(gc);
++    }
++    return ret;
++}
++
++static void
++DirectCopyWindow(WindowPtr win, DDXPointRec old, RegionPtr srcRegion)
++{
++    ScreenPtr s = win->drawable.pScreen;
++    DirectScreen *ds = &screens[s->myNum];
++
++    if (OnScreen(&win->drawable)) {
++        PixmapPtr screen = (*s->GetScreenPixmap)(s);
++        int dx = old.x - win->drawable.x, dy = old.y - win->drawable.y;
++        RegionRec dst;
++
++        RegionTranslate(srcRegion, -dx, -dy);
++        RegionNull(&dst);
++        RegionIntersect(&dst, &win->borderClip, srcRegion);
++        miCopyRegion(&screen->drawable, &screen->drawable, NULL, &dst,
++                     dx, dy, CopyBoxes, 0, NULL);
++        RegionUninit(&dst);
++        return;
++    }
++    s->CopyWindow = ds->CopyWindow;
++    (*s->CopyWindow)(win, old, srcRegion);
++    s->CopyWindow = DirectCopyWindow;
++}
++
++static Bool
++DirectCloseScreen(ScreenPtr s)
++{
++    DirectScreen *ds = &screens[s->myNum];
++
++    s->CreateGC = ds->CreateGC;
++    s->CopyWindow = ds->CopyWindow;
++    s->CloseScreen = ds->CloseScreen;
++    return (*s->CloseScreen)(s);
++}
++
++static void
++DirectReset(ScrnInfoPtr pScrn)
++{
++    TRIDENTPtr pTrident = TRIDENTPTR(pScrn);
++
++    pTrident->EngineOperation = pScrn->depth == 8 ? 0 :
++        pScrn->depth == 15 ? 5 : pScrn->depth == 16 ? 1 : 2;
++    IMAGE_OUT(0x2120, 0xF0000000);
++    IMAGE_OUT(0x2120, 0x40000000 | pTrident->EngineOperation);
++    IMAGE_OUT(0x2120, 0x80000000);
++    IMAGE_OUT(0x2144, 0x00000000);
++    IMAGE_OUT(0x2148, 0x00000000);
++    IMAGE_OUT(0x2150, 0x00000000);
++    IMAGE_OUT(0x2154, 0x00000000);
++    IMAGE_OUT(0x2120, 0x60000000 |
++                      (pScrn->displayWidth << 16) | pScrn->displayWidth);
++    IMAGE_OUT(0x216C, 0x00000000);
++    IMAGE_OUT(0x2170, 0x00000000);
++    IMAGE_OUT(0x217C, 0x00000000);
++    IMAGE_OUT(0x2120, 0x10000000);
++    IMAGE_OUT(0x2130, (2047 << 16) | 2047);
++}
++
++Bool
++ImageDirectInit(ScreenPtr s)
++{
++    ScrnInfoPtr pScrn = xf86ScreenToScrn(s);
++    TRIDENTPtr pTrident = TRIDENTPTR(pScrn);
++    DirectScreen *ds = &screens[s->myNum];
++
++    if (pTrident->NoAccel ||
++        !dixRegisterPrivateKey(&gcKey, PRIVATE_GC, sizeof(DirectGC)))
++        return FALSE;
++
++    pTrident->InitializeAccelerator = DirectReset;
++    DirectReset(pScrn);
++
++    ds->CreateGC = s->CreateGC;
++    s->CreateGC = DirectCreateGC;
++    ds->CopyWindow = s->CopyWindow;
++    s->CopyWindow = DirectCopyWindow;
++    ds->CloseScreen = s->CloseScreen;
++    s->CloseScreen = DirectCloseScreen;
++
++    xf86DrvMsg(pScrn->scrnIndex, X_INFO, "Image engine direct acceleration\n");
++    return TRUE;
++}
+diff -urN a/src/image_exa.c b/src/image_exa.c
+--- a/src/image_exa.c	1969-12-31 16:00:00.000000000 -0800
++++ b/src/image_exa.c	2026-12-03 23:28:01.880975686 -0800
+@@ -0,0 +1,195 @@
++/*
++ * EXA for the Image engine of the Cyber9397, after the XAA code in
++ * image_xaa.c by Alan Hourihane.
++ *
++ * The engine is set up for one surface with the screen's stride, so only the
++ * visible screen is accelerated: solid fills and screen to screen copies.
++ * EXA gets no offscreen memory; that stays with Xv.
++ */
++#ifdef HAVE_CONFIG_H
++#include "config.h"
++#endif
++
++#include "xf86.h"
++#include "xf86_OSproc.h"
++#include "exa.h"
++
++#include "trident.h"
++#include "trident_regs.h"
++
++#define ROP_COPY	0xCC
++
++static Bool
++OnScreen(PixmapPtr pPix)
++{
++    ScrnInfoPtr pScrn = xf86ScreenToScrn(pPix->drawable.pScreen);
++
++    return exaGetPixmapOffset(pPix) == 0 &&
++        exaGetPixmapPitch(pPix) ==
++            pScrn->displayWidth * pScrn->bitsPerPixel / 8 &&
++        pPix->drawable.bitsPerPixel == pScrn->bitsPerPixel;
++}
++
++static void
++ImageWait(TRIDENTPtr pTrident)
++{
++    int busy, count = 5000000;
++
++    for (;;) {
++        IMAGEBUSY(busy);
++        if (busy == 0)
++            return;
++        if (--count == 0) {
++            ErrorF("Trident: Image engine time-out.\n");
++            IMAGE_OUT(0x2164, 0x80000000);
++            return;
++        }
++    }
++}
++
++static Bool
++PrepareSolid(PixmapPtr pPix, int alu, Pixel planemask, Pixel fg)
++{
++    ScrnInfoPtr pScrn = xf86ScreenToScrn(pPix->drawable.pScreen);
++    TRIDENTPtr pTrident = TRIDENTPTR(pScrn);
++    CARD32 color = fg;
++
++    if (!OnScreen(pPix) || alu != GXcopy ||
++        !EXA_PM_IS_SOLID(&pPix->drawable, planemask))
++        return FALSE;
++
++    REPLICATE(color);
++    IMAGE_OUT(0x2120, 0x80000000);
++    IMAGE_OUT(0x2120, 0x90000000 | ROP_COPY);
++    IMAGE_OUT(0x2144, color);
++    return TRUE;
++}
++
++static void
++Solid(PixmapPtr pPix, int x1, int y1, int x2, int y2)
++{
++    TRIDENTPtr pTrident = TRIDENTPTR(xf86ScreenToScrn(pPix->drawable.pScreen));
++
++    IMAGE_OUT(0x2108, (y1 << 16) | x1);
++    IMAGE_OUT(0x210C, ((y2 - 1) << 16) | (x2 - 1));
++    IMAGE_OUT(0x2124, 0x80000000 | (3 << 22) | (1 << 10) | (1 << 9));
++    ImageWait(pTrident);
++}
++
++static Bool
++PrepareCopy(PixmapPtr pSrc, PixmapPtr pDst, int xdir, int ydir,
++            int alu, Pixel planemask)
++{
++    TRIDENTPtr pTrident = TRIDENTPTR(xf86ScreenToScrn(pDst->drawable.pScreen));
++
++    if (!OnScreen(pSrc) || !OnScreen(pDst) || alu != GXcopy ||
++        !EXA_PM_IS_SOLID(&pDst->drawable, planemask))
++        return FALSE;
++
++    pTrident->BltScanDirection = (xdir < 0 || ydir < 0) ? (1 << 2) : 0;
++    IMAGE_OUT(0x2120, 0x80000000);
++    IMAGE_OUT(0x2120, 0x90000000 | ROP_COPY);
++    return TRUE;
++}
++
++static void
++Copy(PixmapPtr pDst, int sx, int sy, int dx, int dy, int w, int h)
++{
++    TRIDENTPtr pTrident = TRIDENTPTR(xf86ScreenToScrn(pDst->drawable.pScreen));
++    CARD32 src1 = (sy << 16) | sx, src2 = ((sy + h - 1) << 16) | (sx + w - 1);
++    CARD32 dst1 = (dy << 16) | dx, dst2 = ((dy + h - 1) << 16) | (dx + w - 1);
++    Bool back = pTrident->BltScanDirection != 0;
++
++    /* A backwards blit starts at the far corner. */
++    IMAGE_OUT(0x2100, back ? src2 : src1);
++    IMAGE_OUT(0x2104, back ? src1 : src2);
++    IMAGE_OUT(0x2108, back ? dst2 : dst1);
++    IMAGE_OUT(0x210C, back ? dst1 : dst2);
++    IMAGE_OUT(0x2124, 0x80000000 | (1 << 7) | (1 << 22) | (1 << 10) |
++                      pTrident->BltScanDirection);
++    ImageWait(pTrident);
++}
++
++static void
++Done(PixmapPtr pPix)
++{
++}
++
++/* Every operation waits for the engine itself, so there is nothing to track. */
++static int
++MarkSync(ScreenPtr pScreen)
++{
++    return 0;
++}
++
++static void
++WaitMarker(ScreenPtr pScreen, int marker)
++{
++    ImageWait(TRIDENTPTR(xf86ScreenToScrn(pScreen)));
++}
++
++static void
++ImageExaReset(ScrnInfoPtr pScrn)
++{
++    TRIDENTPtr pTrident = TRIDENTPTR(pScrn);
++
++    pTrident->EngineOperation = pScrn->depth == 8 ? 0 :
++        pScrn->depth == 15 ? 5 : pScrn->depth == 16 ? 1 : 2;
++    IMAGE_OUT(0x2120, 0xF0000000);
++    IMAGE_OUT(0x2120, 0x40000000 | pTrident->EngineOperation);
++    IMAGE_OUT(0x2120, 0x80000000);
++    IMAGE_OUT(0x2144, 0x00000000);
++    IMAGE_OUT(0x2148, 0x00000000);
++    IMAGE_OUT(0x2150, 0x00000000);
++    IMAGE_OUT(0x2154, 0x00000000);
++    IMAGE_OUT(0x2120, 0x60000000 |
++                      (pScrn->displayWidth << 16) | pScrn->displayWidth);
++    IMAGE_OUT(0x216C, 0x00000000);
++    IMAGE_OUT(0x2170, 0x00000000);
++    IMAGE_OUT(0x217C, 0x00000000);
++    IMAGE_OUT(0x2120, 0x10000000);
++    IMAGE_OUT(0x2130, (2047 << 16) | 2047);
++}
++
++Bool
++ImageExaInit(ScreenPtr pScreen)
++{
++    ScrnInfoPtr pScrn = xf86ScreenToScrn(pScreen);
++    TRIDENTPtr pTrident = TRIDENTPTR(pScrn);
++    ExaDriverPtr exa;
++
++    if (pTrident->NoAccel || !(exa = exaDriverAlloc()))
++        return FALSE;
++
++    exa->exa_major = 2;
++    exa->exa_minor = 0;
++    exa->memoryBase = pTrident->FbBase;
++    exa->offScreenBase = pScrn->displayWidth * pScrn->virtualY *
++        (pScrn->bitsPerPixel / 8);
++    exa->memorySize = exa->offScreenBase;
++    exa->pixmapOffsetAlign = 8;
++    exa->pixmapPitchAlign = 8;
++    exa->maxX = 2047;
++    exa->maxY = 2047;
++    /* without OFFSCREEN_PIXMAPS EXA accelerates nothing, the screen included */
++    exa->flags = EXA_OFFSCREEN_PIXMAPS | EXA_TWO_BITBLT_DIRECTIONS;
++    exa->PrepareSolid = PrepareSolid;
++    exa->Solid = Solid;
++    exa->DoneSolid = Done;
++    exa->PrepareCopy = PrepareCopy;
++    exa->Copy = Copy;
++    exa->DoneCopy = Done;
++    exa->MarkSync = MarkSync;
++    exa->WaitMarker = WaitMarker;
++
++    pTrident->InitializeAccelerator = ImageExaReset;
++    ImageExaReset(pScrn);
++
++    if (!exaDriverInit(pScreen, exa)) {
++        free(exa);
++        return FALSE;
++    }
++    pTrident->EXADriverPtr = exa;
++    xf86DrvMsg(pScrn->scrnIndex, X_INFO, "Image engine EXA enabled\n");
++    return TRUE;
++}
+diff -urN a/src/trident.h b/src/trident.h
+--- a/src/trident.h	2026-12-03 22:45:21.971447433 -0800
++++ b/src/trident.h	2026-12-04 08:52:57.651274452 -0800
+@@ -100,6 +100,7 @@
+     EntityInfoPtr	pEnt;
+     ExaDriverPtr	EXADriverPtr;
+     int			useEXA;
++    Bool		useDirect;
+     int			Chipset;
+     int			DACtype;
+     int                 ChipRev;
+@@ -266,6 +267,8 @@
+ void TridentSave(ScrnInfoPtr pScrn, TRIDENTRegPtr tridentReg);
+ Bool TridentInit(ScrnInfoPtr pScrn, DisplayModePtr mode);
+ Bool TridentAccelInit(ScreenPtr pScreen);
++Bool ImageExaInit(ScreenPtr pScreen);
++Bool ImageDirectInit(ScreenPtr pScreen);
+ Bool XPAccelInit(ScreenPtr pScreen);
+ Bool XP4XaaInit(ScreenPtr pScreen);
+ Bool XP4ExaInit(ScreenPtr pScreen);
+diff -urN a/src/trident_driver.c b/src/trident_driver.c
+--- a/src/trident_driver.c	2026-12-03 22:45:21.970951056 -0800
++++ b/src/trident_driver.c	2026-12-04 08:52:57.650716506 -0800
+@@ -2049,19 +2049,24 @@
+     from = X_DEFAULT;
+ 
+     pTrident->useEXA = FALSE;
++    pTrident->useDirect = FALSE;
+     if ((s = (char *)xf86GetOptValString(pTrident->Options,
+             OPTION_ACCELMETHOD))) {
+         if (!xf86NameCmp(s, "EXA")) {
+             pTrident->useEXA = TRUE;
+             from = X_CONFIG;
+         }
++        else if (!xf86NameCmp(s, "Direct")) {
++            pTrident->useDirect = TRUE;
++            from = X_CONFIG;
++        }
+         else if (!xf86NameCmp(s, "XAA")) {
+             pTrident->useEXA = FALSE;
+             from = X_CONFIG;
+         }
+     }
+     xf86DrvMsg(pScrn->scrnIndex, from, "Using %s for acceleration\n",
+-            pTrident->useEXA ? "EXA" : "XAA");
++            pTrident->useDirect ? "Direct" : pTrident->useEXA ? "EXA" : "XAA");
+ 
+     pTrident->HWCursor = TRUE;
+     if (xf86ReturnOptValBool(pTrident->Options, OPTION_SW_CURSOR, FALSE)) {
+@@ -3230,7 +3235,7 @@
+     }
+ 
+     /* Load XAA if needed */
+-    if (!pTrident->NoAccel) {
++    if (!pTrident->NoAccel && !pTrident->useDirect) {
+         if (!pTrident->useEXA) {
+             if (!xf86LoadSubModule(pScrn, "xaa")) {
+                 xf86DrvMsg(pScrn->scrnIndex, X_INFO,
+@@ -3686,7 +3691,12 @@
+                         (pTrident->Chipset == CYBERBLADEXPAI1)) {
+                     XPAccelInit(pScreen);
+                 } else {
+-                    ImageAccelInit(pScreen);
++                    if (pTrident->useDirect)
++                        ImageDirectInit(pScreen);
++                    else if (pTrident->useEXA)
++                        ImageExaInit(pScreen);
++                    else
++                        ImageAccelInit(pScreen);
+                 }
+     } else {
+         TridentAccelInit(pScreen);

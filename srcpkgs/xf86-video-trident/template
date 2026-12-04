@@ -2,7 +2,7 @@
 # The X.org Trident driver, release 1.4.0, for the ThinkPad 770's Cyber9397.
 pkgname=xf86-video-trident
 version=1.4.0
-revision=2
+revision=9
 build_style=gnu-configure
 # files/xorg.conf is the 770's X configuration; a conf_file, so edits survive upgrades.
 conf_files="/etc/X11/xorg.conf"
