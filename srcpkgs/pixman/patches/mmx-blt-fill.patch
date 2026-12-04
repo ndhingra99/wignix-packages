@@ -1,0 +1,52 @@
+diff -urN a/pixman/pixman-mmx.c b/pixman/pixman-mmx.c
+--- a/pixman/pixman-mmx.c	2026-12-04 10:14:35.134750622 -0800
++++ b/pixman/pixman-mmx.c	2026-12-04 10:14:35.171906787 -0800
+@@ -4096,6 +4096,24 @@
+     { PIXMAN_OP_NONE },
+ };
+ 
++/*
++ * Only the fill and copy, which use nothing beyond the original MMX set, for
++ * CPUs without the MMX extensions (Pentium MMX). The rest of this file uses
++ * pshufw and friends.
++ */
++pixman_implementation_t *
++_pixman_implementation_create_mmx_blt_fill (pixman_implementation_t *fallback)
++{
++    static const pixman_fast_path_t no_fast_paths[] = { { PIXMAN_OP_NONE } };
++    pixman_implementation_t *imp =
++	_pixman_implementation_create (fallback, no_fast_paths);
++
++    imp->blt = mmx_blt;
++    imp->fill = mmx_fill;
++
++    return imp;
++}
++
+ pixman_implementation_t *
+ _pixman_implementation_create_mmx (pixman_implementation_t *fallback)
+ {
+diff -urN a/pixman/pixman-private.h b/pixman/pixman-private.h
+--- a/pixman/pixman-private.h	2026-12-04 10:14:35.135074897 -0800
++++ b/pixman/pixman-private.h	2026-12-04 10:14:35.172855650 -0800
+@@ -618,6 +618,8 @@
+ #if defined USE_X86_MMX || defined USE_LOONGSON_MMI
+ pixman_implementation_t *
+ _pixman_implementation_create_mmx (pixman_implementation_t *fallback);
++pixman_implementation_t *
++_pixman_implementation_create_mmx_blt_fill (pixman_implementation_t *fallback);
+ #endif
+ 
+ #ifdef USE_SSE2
+diff -urN a/pixman/pixman-x86.c b/pixman/pixman-x86.c
+--- a/pixman/pixman-x86.c	2026-12-04 10:14:35.137578248 -0800
++++ b/pixman/pixman-x86.c	2026-12-04 10:14:35.173036261 -0800
+@@ -180,6 +180,8 @@
+ #ifdef USE_X86_MMX
+     if (!_pixman_disabled ("mmx") && have_feature (MMX_BITS))
+ 	imp = _pixman_implementation_create_mmx (imp);
++    else if (!_pixman_disabled ("mmx") && have_feature (X86_MMX))
++	imp = _pixman_implementation_create_mmx_blt_fill (imp);
+ #endif
+ 
+ #ifdef USE_SSE2
