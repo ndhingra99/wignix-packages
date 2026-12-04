@@ -1,0 +1,20 @@
+# Template file for 'rtw8822b-firmware'
+# One file out of linux-firmware; the whole network set does not fit the image.
+pkgname=rtw8822b-firmware
+version=20260810
+revision=1
+short_desc="Firmware for Realtek RTL8822BU/8812BU WiFi (Netgear A6150)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="custom:rtlwifi_firmware"
+homepage="https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git"
+_url="https://gitlab.com/kernel-firmware/linux-firmware/-/raw/${version}"
+distfiles="${_url}/rtw88/rtw8822b_fw.bin ${_url}/LICENSES/LICENCE.rtlwifi_firmware.txt"
+checksum="a72da690597bfa99d8eb6fc2ab090d18d8ad92ac2befd35db1c9e3662d8d8418
+ a61351665b4f264f6c631364f85b907d8f8f41f8b369533ef4021765f9f3b62e"
+skip_extraction="rtw8822b_fw.bin LICENCE.rtlwifi_firmware.txt"
+nostrip=yes
+
+do_install() {
+	vinstall ${XBPS_SRCDISTDIR}/${pkgname}-${version}/rtw8822b_fw.bin 644 usr/lib/firmware/rtw88
+	vlicense ${XBPS_SRCDISTDIR}/${pkgname}-${version}/LICENCE.rtlwifi_firmware.txt
+}
