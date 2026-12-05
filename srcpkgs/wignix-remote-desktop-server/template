@@ -1,0 +1,21 @@
+# Template file for 'wignix-remote-desktop-server'
+pkgname=wignix-remote-desktop-server
+version=1
+revision=1
+_commit=a73fe3b2818c615034b4f6e244571de226bd01f1
+build_style=gnu-makefile
+conf_files="/etc/wrd-server.conf"
+hostmakedepends="pkg-config"
+makedepends="libX11-devel libXtst-devel"
+depends="xorg-server-xvfb ffmpeg6 xdpyinfo dbus"
+short_desc="WigNix remote desktop server (wrd-server, wrd-inject)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://github.com/ndhingra99/wignix-remote-desktop-server"
+distfiles="https://github.com/ndhingra99/wignix-remote-desktop-server/archive/${_commit}.tar.gz"
+checksum=f6b17b3797024792d94394ee0df1fcabea72c5bf52501242fdb7c378a48ae450
+
+post_install() {
+	vdoc README.md
+	vlicense LICENSE
+}
