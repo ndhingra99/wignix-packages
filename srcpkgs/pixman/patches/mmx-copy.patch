@@ -1,0 +1,27 @@
+--- a/pixman/pixman-mmx.c	2026-12-04 21:37:48.266695582 -0800
++++ b/pixman/pixman-mmx.c	2026-12-04 21:37:48.288177390 -0800
+@@ -4104,9 +4104,22 @@
+ pixman_implementation_t *
+ _pixman_implementation_create_mmx_blt_fill (pixman_implementation_t *fallback)
+ {
+-    static const pixman_fast_path_t no_fast_paths[] = { { PIXMAN_OP_NONE } };
++    /* Same-format copies go through mmx_blt too: libc memcpy is slow into
++     * video memory on this CPU. */
++    static const pixman_fast_path_t copy_paths[] =
++    {
++	PIXMAN_STD_FAST_PATH (SRC, a8r8g8b8, null, a8r8g8b8, mmx_composite_copy_area),
++	PIXMAN_STD_FAST_PATH (SRC, a8b8g8r8, null, a8b8g8r8, mmx_composite_copy_area),
++	PIXMAN_STD_FAST_PATH (SRC, a8r8g8b8, null, x8r8g8b8, mmx_composite_copy_area),
++	PIXMAN_STD_FAST_PATH (SRC, a8b8g8r8, null, x8b8g8r8, mmx_composite_copy_area),
++	PIXMAN_STD_FAST_PATH (SRC, x8r8g8b8, null, x8r8g8b8, mmx_composite_copy_area),
++	PIXMAN_STD_FAST_PATH (SRC, x8b8g8r8, null, x8b8g8r8, mmx_composite_copy_area),
++	PIXMAN_STD_FAST_PATH (SRC, r5g6b5,   null, r5g6b5,   mmx_composite_copy_area),
++	PIXMAN_STD_FAST_PATH (SRC, b5g6r5,   null, b5g6r5,   mmx_composite_copy_area),
++	{ PIXMAN_OP_NONE }
++    };
+     pixman_implementation_t *imp =
+-	_pixman_implementation_create (fallback, no_fast_paths);
++	_pixman_implementation_create (fallback, copy_paths);
+ 
+     imp->blt = mmx_blt;
+     imp->fill = mmx_fill;

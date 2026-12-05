@@ -1,0 +1,57 @@
+--- a/pixman/pixman-fast-path.c	2026-12-04 21:37:48.264153867 -0800
++++ b/pixman/pixman-fast-path.c	2026-12-04 21:48:27.189415879 -0800
+@@ -2239,16 +2239,26 @@
+     static volatile uint32_t volatile_x1F001F = 0x1F001F;
+     uint32_t x1F001F = volatile_x1F001F;
+ 
++    /* Two pixels per 32-bit store: the destination may be video memory,
++     * where narrow stores cost as much as wide ones. The conversion leaves
++     * bits above 16, so the low pixel is masked. */
++    if (w > 0 && ((uintptr_t)dst & 2))
++    {
++	*dst++ = convert_8888_to_0565_workaround (*src++, x1F001F);
++	w--;
++    }
+     while ((w -= 4) >= 0)
+     {
+ 	uint32_t s1 = *src++;
+ 	uint32_t s2 = *src++;
+ 	uint32_t s3 = *src++;
+ 	uint32_t s4 = *src++;
+-	*dst++ = convert_8888_to_0565_workaround (s1, x1F001F);
+-	*dst++ = convert_8888_to_0565_workaround (s2, x1F001F);
+-	*dst++ = convert_8888_to_0565_workaround (s3, x1F001F);
+-	*dst++ = convert_8888_to_0565_workaround (s4, x1F001F);
++	uint32_t *d32 = (uint32_t *)dst;
++	d32[0] = (convert_8888_to_0565_workaround (s1, x1F001F) & 0xffff) |
++		 (convert_8888_to_0565_workaround (s2, x1F001F) << 16);
++	d32[1] = (convert_8888_to_0565_workaround (s3, x1F001F) & 0xffff) |
++		 (convert_8888_to_0565_workaround (s4, x1F001F) << 16);
++	dst += 4;
+     }
+     if (w & 2)
+     {
+@@ -3173,16 +3183,18 @@
+     { PIXMAN_r5g6b5, IMAGE_FLAGS, ITER_NARROW | ITER_SRC,
+       _pixman_iter_init_bits_stride, fast_fetch_r5g6b5, NULL },
+ 
+-    { PIXMAN_r5g6b5, FAST_PATH_STD_DEST_FLAGS,
+-      ITER_NARROW | ITER_DEST,
+-      _pixman_iter_init_bits_stride,
+-      fast_fetch_r5g6b5, fast_write_back_r5g6b5 },
+-    
++    /* The first entry that matches is used: the one that skips reading the
++     * destination has to come before the one that reads it. */
+     { PIXMAN_r5g6b5, FAST_PATH_STD_DEST_FLAGS,
+       ITER_NARROW | ITER_DEST | ITER_IGNORE_RGB | ITER_IGNORE_ALPHA,
+       _pixman_iter_init_bits_stride,
+       fast_dest_fetch_noop, fast_write_back_r5g6b5 },
+ 
++    { PIXMAN_r5g6b5, FAST_PATH_STD_DEST_FLAGS,
++      ITER_NARROW | ITER_DEST,
++      _pixman_iter_init_bits_stride,
++      fast_fetch_r5g6b5, fast_write_back_r5g6b5 },
++
+     { PIXMAN_a8r8g8b8,
+       (FAST_PATH_STANDARD_FLAGS			|
+        FAST_PATH_SCALE_TRANSFORM		|
