@@ -7,15 +7,25 @@ export DISPLAY=:0 XAUTHORITY=/var/run/slim.auth
 mode=${HEADLESS_MODE:-1920x1080}
 state=/run/wignix-display
 mkdir -p $state
+# The kernel's status file for an xrandr output. The amdgpu and radeon X
+# drivers count from 0 (DisplayPort-0, HDMI-A-0), the kernel from 1 (DP-1,
+# HDMI-A-1); modesetting says HDMI-1 for HDMI-A-1.
+sysfs_status() {
+	case "$1" in
+		DisplayPort-*) c=DP-$((${1##*-} + 1)) ;;
+		HDMI-A-*) c=HDMI-A-$((${1##*-} + 1)) ;;
+		HDMI-*) c=HDMI-A-${1#HDMI-} ;;
+		*) c=$1 ;;
+	esac
+	ls /sys/class/drm/card*-$c/status 2>/dev/null | head -1
+}
+
 xr=$(xrandr --query 2>/dev/null) || exit 0
 printf '%s\n' "$xr" | grep -q ' connected' && exit 0
 
 out=$(printf '%s\n' "$xr" | awk '/ disconnected/ {print $1; exit}')
 [ -n "$out" ] || exit 0
-case "$out" in
-	HDMI-*) s=$(ls /sys/class/drm/card*-HDMI-A-${out#HDMI-}/status 2>/dev/null | head -1) ;;
-	*) s=$(ls /sys/class/drm/card*-$out/status 2>/dev/null | head -1) ;;
-esac
+s=$(sysfs_status "$out")
 [ -n "$s" ] || exit 0
 echo on > "$s"
 echo "$out" > $state/forced
@@ -25,9 +35,11 @@ for i in 1 2 3 4 5; do
 	sleep 1
 done
 w=${mode%x*}; h=${mode#*x}
-set -- $(cvt "$w" "$h" | sed -n 's/^Modeline "\([^"]*\)"/\1/p')
-name=$1; shift
-xrandr --newmode "$name" "$@" 2>/dev/null
+# cvt rounds the width to a multiple of 8: keep its timings, set the exact width
+set -- $(cvt "$w" "$h" | sed -n 's/^Modeline "[^"]*"//p')
+clock=$1; shift 2
+name=${mode}_headless
+xrandr --newmode "$name" "$clock" "$w" "$@" 2>/dev/null
 xrandr --addmode "$out" "$name"
 xrandr --output "$out" --mode "$name" --pos 0x0
 exit 0

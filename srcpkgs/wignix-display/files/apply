@@ -12,12 +12,17 @@ state=/run/wignix-display
 forced=$(cat $state/forced 2>/dev/null)
 xr=$(xrandr --query 2>/dev/null) || exit 0
 
-# xrandr names an HDMI output HDMI-n; the kernel's connector is HDMI-A-n.
+# The kernel's status file for an xrandr output. The amdgpu and radeon X
+# drivers count from 0 (DisplayPort-0, HDMI-A-0), the kernel from 1 (DP-1,
+# HDMI-A-1); modesetting says HDMI-1 for HDMI-A-1.
 sysfs_status() {
 	case "$1" in
-		HDMI-*) ls /sys/class/drm/card*-HDMI-A-${1#HDMI-}/status 2>/dev/null | head -1 ;;
-		*) ls /sys/class/drm/card*-$1/status 2>/dev/null | head -1 ;;
+		DisplayPort-*) c=DP-$((${1##*-} + 1)) ;;
+		HDMI-A-*) c=HDMI-A-$((${1##*-} + 1)) ;;
+		HDMI-*) c=HDMI-A-${1#HDMI-} ;;
+		*) c=$1 ;;
 	esac
+	ls /sys/class/drm/card*-$c/status 2>/dev/null | head -1
 }
 
 primary=$(printf '%s\n' "$xr" | awk '/ connected primary/ {print $1; exit}')

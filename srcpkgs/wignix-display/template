@@ -1,7 +1,7 @@
 # Template file for 'wignix-display'
 pkgname=wignix-display
 version=1
-revision=1
+revision=2
 depends="xrandr libxcvt util-linux"
 short_desc="Configures displays as they are plugged in, and a headless output"
 maintainer="Neel Dhingra <git@wignix.net>"
