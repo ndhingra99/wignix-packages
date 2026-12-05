@@ -1,0 +1,19 @@
+# Template file for 'wignix-remote-desktop'
+pkgname=wignix-remote-desktop
+version=1
+revision=1
+_commit=8138366e6966b9e9d7a43c0fb43c50a7de2e72ce
+build_style=gnu-makefile
+hostmakedepends="pkg-config"
+makedepends="ffmpeg6-devel libX11-devel libXext-devel libXv-devel"
+short_desc="WigNix remote desktop viewer (wrd-view)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="MIT"
+homepage="https://github.com/ndhingra99/wignix-remote-desktop"
+distfiles="https://github.com/ndhingra99/wignix-remote-desktop/archive/${_commit}.tar.gz"
+checksum=e324c8adbf9a2ed5884d9ade2212e3983f834f4f802fef78beaa6649a001ef00
+
+post_install() {
+	vdoc README.md
+	vlicense LICENSE
+}
