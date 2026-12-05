@@ -1,0 +1,136 @@
+rtw88: usb: receive buffers sized for one frame on USB 1.1
+
+On a USB 1.1 port (the ThinkPad 770's UHCI controller) every receive URB
+of 32 KiB becomes 512 transfer descriptors, allocated and linked when the
+URB is submitted and unlinked and freed when a short packet ends it: once
+per received frame, in the controller's interrupt handler. A 1 Mbit/s
+download took about 80% of a 233 MHz Pentium MMX.
+
+At full speed: receive buffers of 4608 bytes (72 descriptors), no RX
+aggregation (the watchdog would otherwise turn it on above 1 Mbit/s), and
+a 3895-byte limit advertised for MPDUs and A-MSDUs so every frame fits.
+High and super speed are unchanged.
+
+--- a/drivers/net/wireless/realtek/rtw88/main.c
++++ b/drivers/net/wireless/realtek/rtw88/main.c
+@@ -1577,8 +1577,9 @@
+ 	ht_cap->ht_supported = true;
+ 	ht_cap->cap = 0;
+ 	ht_cap->cap |= IEEE80211_HT_CAP_SGI_20 |
+-			IEEE80211_HT_CAP_MAX_AMSDU |
+ 			(1 << IEEE80211_HT_CAP_RX_STBC_SHIFT);
++	if (!rtwdev->hci.rx_small_frames)
++		ht_cap->cap |= IEEE80211_HT_CAP_MAX_AMSDU;
+ 
+ 	if (rtw_chip_has_rx_ldpc(rtwdev))
+ 		ht_cap->cap |= IEEE80211_HT_CAP_LDPC_CODING;
+@@ -1612,7 +1613,9 @@
+ 		return;
+ 
+ 	vht_cap->vht_supported = true;
+-	vht_cap->cap = IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_11454 |
++	vht_cap->cap = (rtwdev->hci.rx_small_frames ?
++			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_3895 :
++			IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_11454) |
+ 		       IEEE80211_VHT_CAP_SHORT_GI_80 |
+ 		       IEEE80211_VHT_CAP_RXSTBC_1 |
+ 		       IEEE80211_VHT_CAP_HTC_VHT |
+--- a/drivers/net/wireless/realtek/rtw88/main.h
++++ b/drivers/net/wireless/realtek/rtw88/main.h
+@@ -68,6 +68,11 @@
+ 	u32 cpwm_addr;
+ 
+ 	u8 bulkout_num;
++
++	/* The bus hands over receive buffers sized for one frame of at most
++	 * 3895 bytes (USB 1.1): advertise no larger A-MSDUs or MPDUs.
++	 */
++	bool rx_small_frames;
+ };
+ 
+ #define IS_CH_5G_BAND_1(channel) ((channel) >= 36 && (channel <= 48))
+--- a/drivers/net/wireless/realtek/rtw88/usb.c
++++ b/drivers/net/wireless/realtek/rtw88/usb.c
+@@ -751,7 +751,7 @@
+ 
+ 	rx_skb = skb_dequeue(&rtwusb->rx_free_queue);
+ 	if (!rx_skb)
+-		rx_skb = alloc_skb(RTW_USB_MAX_RECVBUF_SZ, gfp);
++		rx_skb = alloc_skb(rtwusb->rx_buf_sz, gfp);
+ 
+ 	if (!rx_skb)
+ 		goto try_later;
+@@ -763,7 +763,7 @@
+ 
+ 	usb_fill_bulk_urb(rxcb->rx_urb, rtwusb->udev,
+ 			  usb_rcvbulkpipe(rtwusb->udev, rtwusb->pipe_in),
+-			  rxcb->rx_skb->data, RTW_USB_MAX_RECVBUF_SZ,
++			  rxcb->rx_skb->data, rtwusb->rx_buf_sz,
+ 			  rtw_usb_read_port_complete, rxcb);
+ 
+ 	error = usb_submit_urb(rxcb->rx_urb, gfp);
+@@ -807,7 +807,7 @@
+ 	struct sk_buff *skb = rxcb->rx_skb;
+ 
+ 	if (urb->status == 0) {
+-		if (urb->actual_length >= RTW_USB_MAX_RECVBUF_SZ ||
++		if (urb->actual_length >= rtwusb->rx_buf_sz ||
+ 		    urb->actual_length < 24) {
+ 			rtw_err(rtwdev, "failed to get urb length:%d\n",
+ 				urb->actual_length);
+@@ -981,6 +981,10 @@
+ 
+ static void rtw_usb_dynamic_rx_agg(struct rtw_dev *rtwdev, bool enable)
+ {
++	/* aggregated transfers would not fit the USB 1.1 receive buffers */
++	if (rtwdev->hci.rx_small_frames)
++		enable = false;
++
+ 	switch (rtwdev->chip->id) {
+ 	case RTW_CHIP_TYPE_8822C:
+ 	case RTW_CHIP_TYPE_8822B:
+@@ -1043,7 +1047,7 @@
+ 	INIT_WORK(&rtwusb->rx_urb_work, rtw_usb_rx_resubmit_work);
+ 
+ 	for (i = 0; i < RTW_USB_RX_SKB_NUM; i++) {
+-		rx_skb = alloc_skb(RTW_USB_MAX_RECVBUF_SZ, GFP_KERNEL);
++		rx_skb = alloc_skb(rtwusb->rx_buf_sz, GFP_KERNEL);
+ 		if (rx_skb)
+ 			skb_queue_tail(&rtwusb->rx_free_queue, rx_skb);
+ 	}
+@@ -1113,6 +1117,12 @@
+ 	int ret;
+ 
+ 	rtwusb->udev = udev;
++	if (udev->speed < USB_SPEED_HIGH) {
++		rtwusb->rx_buf_sz = RTW_USB_FS_RECVBUF_SZ;
++		rtwdev->hci.rx_small_frames = true;
++	} else {
++		rtwusb->rx_buf_sz = RTW_USB_MAX_RECVBUF_SZ;
++	}
+ 	ret = rtw_usb_parse(rtwdev, intf);
+ 	if (ret)
+ 		return ret;
+--- a/drivers/net/wireless/realtek/rtw88/usb.h
++++ b/drivers/net/wireless/realtek/rtw88/usb.h
+@@ -31,6 +31,12 @@
+ #define RTW_USB_PACKET_OFFSET_SZ	8
+ #define RTW_USB_MAX_XMITBUF_SZ		(1024 * 20)
+ #define RTW_USB_MAX_RECVBUF_SZ		32768
++/* USB 1.1: one frame (3895 bytes at most, see rx_small_frames) with its
++ * descriptor and PHY status. A UHCI or OHCI controller builds one transfer
++ * descriptor per 64-byte packet of a receive buffer, every time the buffer
++ * is resubmitted: 72 for this size against 512 for the one above.
++ */
++#define RTW_USB_FS_RECVBUF_SZ		4608
+ 
+ #define RTW_USB_RECVBUFF_ALIGN_SZ	8
+ 
+@@ -86,6 +92,7 @@
+ 	struct work_struct tx_work;
+ 
+ 	struct rx_usb_ctrl_block rx_cb[RTW_USB_RXCB_NUM];
++	u32 rx_buf_sz;
+ 	struct sk_buff_head rx_queue;
+ 	struct sk_buff_head rx_free_queue;
+ 	struct work_struct rx_work;
