@@ -1,12 +1,12 @@
 # Template file for 'helium'
 pkgname=helium
-version=0.22.2.1
+version=0.22.7.1
 revision=1
-_chromium=158.0.8127.36
-_helium_rev=f32f2c066787492b9ba112dc1be1ad230b53658a
+_chromium=158.0.8127.107
+_helium_rev=9182fe6c33ea1a8d6cd6e2ee698579e626889ddc
 _search_data=202609082320
 _onboarding=202610161403
-_ublock=1.76.4
+_ublock=1.77.4-4
 archs="x86_64_core2 x86_64_sandy"
 create_wrksrc=yes
 hostmakedepends="python3 python3-Pillow tar xz zstd unzip gperf bison pkg-config"
@@ -27,13 +27,13 @@ distfiles="https://github.com/imputnet/helium-linux/archive/refs/tags/${version}
  https://github.com/imputnet/helium-nonfree-assets/releases/download/${_search_data}/nonfree-search-engines-data-${_search_data}.tar.gz
  https://github.com/imputnet/helium-onboarding/releases/download/${_onboarding}/helium-onboarding-${_onboarding}.tar.gz>onboarding-page-${_onboarding}.tar.gz
  https://github.com/imputnet/uBlock/releases/download/${_ublock}/uBlock0_${_ublock}.chromium.zip>ublock-origin-${_ublock}.zip"
-checksum="5a402d43d8feec079c217c0f6364065e81686798f7354f99b444d6548efa4919
- 342c56f7af559f41d8cefb24bd6c84841fd6913a03f7f5c69e095e417b49eb36
- 0790d05b2ec7be328c373357f2410d21d8f9ca4ab2abd4c3d057dc470fb2497f
- e3b64a9847b91176b5158ec3a217b11b9d91253dc3d4282551c956d601e8d22f
+checksum="d073a23254488b00fd0f19c1360545cdec167b5c1846ec7dc083e018cc8fe032
+ 5be463e8d0e15fd5b7994ed460c267720cfc4b6877d99d2e3f03e3a526863b3a
+ f9be58fd76a8714f36453ea6e2682facf012aa5c1ea990912cbdbdc3e4c3eec5
+ 9c153dba364bf010fca3bb6bca2ec4f9d5cde87526aa135687cfee0471150be4
  2a8d63af41454446d64bb5f19786d908419265f152adaff087132d8e0cda51a7
  b35de6deb79e0864f53a0a70ea8819cecd46843a3b0518a20dd6a6b7d26900ac
- 4243b5bb2c0d699479d48180b02f8ddbbdaec9e89c2115bcb725c54ff20bf7fd"
+ f09711455a572af42c925cb38746a4c6f001472b9d95d81edd15d5601ac9fe6d"
 skip_extraction="helium-linux-${version}.tar.gz helium-${_helium_rev}.tar.gz
  chromium-${_chromium}-base.tar.zst chromium-${_chromium}-linux-x64.tar.zst
  nonfree-search-engines-data-${_search_data}.tar.gz
