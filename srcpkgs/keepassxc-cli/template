@@ -1,0 +1,28 @@
+# Template file for 'keepassxc-cli'
+pkgname=keepassxc-cli
+version=2.7.12
+revision=1
+build_style=cmake
+# WigNix i586: KeePassXC 2.7 is the last series on Qt 5 (Qt 6 needs SSE2).
+# Only keepassxc-cli is installed: open, search, show (with TOTP codes:
+# show -t), add and edit entries in KeePass databases.
+configure_args="-DWITH_TESTS=OFF -DWITH_GUI_TESTS=OFF -DWITH_XC_DOCS=OFF
+ -DWITH_XC_UPDATECHECK=OFF -DWITH_XC_AUTOTYPE=OFF -DWITH_XC_X11=OFF
+ -DWITH_XC_NETWORKING=OFF -DWITH_XC_BROWSER=OFF -DWITH_XC_YUBIKEY=OFF
+ -DWITH_XC_SSHAGENT=OFF -DWITH_XC_KEESHARE=OFF -DWITH_XC_FDOSECRETS=OFF"
+hostmakedepends="pkg-config qt5-host-tools qt5-qmake qt5-tools"
+makedepends="qt5-devel qt5-svg-devel qt5-tools-devel botan-devel
+ libargon2-devel minizip-devel readline-devel zlib-devel"
+short_desc="KeePassXC command line client (Qt 5 series)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later, GPL-3.0-or-later"
+homepage="https://keepassxc.org"
+changelog="https://github.com/keepassxreboot/keepassxc/blob/2.7.12/CHANGELOG.md"
+distfiles="https://github.com/keepassxreboot/keepassxc/releases/download/${version}/keepassxc-${version}-src.tar.xz"
+checksum=be34eeb297881adea4f894c7c6e4a1835bd7927f8043ddea495040df4792a7de
+
+do_install() {
+	vbin build/src/cli/keepassxc-cli
+	vman docs/man/keepassxc-cli.1 2>/dev/null || :
+	vlicense LICENSE.GPL-2
+}

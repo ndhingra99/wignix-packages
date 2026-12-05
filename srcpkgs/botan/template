@@ -1,0 +1,45 @@
+# Template file for 'botan'
+pkgname=botan
+version=3.14.1
+revision=1
+build_style=gnu-makefile
+hostmakedepends="python3"
+makedepends="zlib-devel"
+short_desc="Crypto library written in C++"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="BSD-2-Clause"
+homepage="https://botan.randombit.net/"
+changelog="https://botan.randombit.net/news.html"
+distfiles="https://botan.randombit.net/releases/Botan-${version}.tar.xz"
+checksum=5b85cba0f014d344eb8e9919aee0a3bdc31e16acb05816410025be9bee1e0930
+python_version=3
+LDFLAGS="-pthread"
+
+# WigNix i586: plain x86_32 code only. Every module built for an x86 ISA
+# extension (SSE2 and up, AES-NI, SHA, BMI2, RDRAND/RDSEED) is left out, so
+# nothing depends on CPUID dispatch on the Pentium MMX. No docs, no
+# compression or SQLite modules: KeePassXC needs none of them.
+_isa_modules="aes_vaes,aes_vperm,argon2_avx512,argon2_simd4x64,aria_avx512_gfni,base64_avx512,camellia_avx2_gfni,camellia_avx512_gfni,chacha_avx512,chacha_simd32,chacha_simd8x32,ctr_simd32,ctr_simd8x32,ghash_avx512_clmul,ghash_cpu,hash_engine_keccak_avx2,hash_engine_keccak_avx512,hash_engine_sha2_32_avx2,hash_engine_sha2_32_avx512,hash_engine_sha2_64_avx2,hash_engine_sha2_64_avx512,idea_avx2,idea_sse2,keccak_perm_avx512,keccak_perm_bmi2,kyber_avx2,monty_exp_avx512,mp_mulx,noekeon_simd,poly1305_avx2,poly1305_avx512,rdseed,salsa20_avx512,salsa20_simd32,salsa20_simd8x32,seed_avx512_gfni,serpent_avx512,serpent_simd,serpent_simd8x32,sha1_avx2,sha1_simd,sha1_x86,sha2_32_avx2,sha2_32_simd,sha2_32_x86,sha2_64_avx2,sha2_64_avx512,sha2_64_x86,shacal2_avx512,shacal2_simd,shacal2_simd8x32,shacal2_x86,simd_2x64,simd_4x32,simd_4x64,simd_8x32,simd_8x64,simd_avx2_gfni,simd_avx512,simd_hwaes,sm3_avx2_bmi2,sm3_x86,sm4_avx512,sm4_gfni,streebog_avx512_gfni,twofish_avx512,whirlpool_avx512,whirlpool_simd8x32,xts_avx512_clmul,zfec_gfni,zfec_vperm"
+
+do_configure() {
+	python3 configure.py \
+		--distribution-info="WigNix botan-${version}_${revision}" \
+		--prefix=/usr --os=linux --cpu=x86_32 --cc=gcc \
+		--with-zlib --enable-shared --without-documentation \
+		--disable-modules="${_isa_modules}"
+}
+
+post_install() {
+	vlicense license.txt
+}
+
+botan-devel_package() {
+	short_desc+=" - development files"
+	depends="${makedepends} ${sourcepkg}>=${version}_${revision}"
+	pkg_install() {
+		vmove usr/include
+		vmove "usr/lib/*.a"
+		vmove "usr/lib/*.so"
+		vmove usr/lib/pkgconfig
+	}
+}
