@@ -1,0 +1,27 @@
+# Template file for 'claws-mail'
+pkgname=claws-mail
+version=4.4.0
+revision=1
+build_style=gnu-configure
+# WigNix i586: the mail client without the plugins a Pentium MMX cannot carry
+# (HTML through WebKit, PDF, calendars, RSS, notifications); IMAP, POP and
+# SMTP over TLS, GnuPG, spell checking and the address book stay.
+configure_args="--disable-static --disable-python-plugin --disable-perl-plugin
+ --enable-enchant --enable-gnutls --enable-libetpan --enable-pgpcore-plugin
+ --enable-pgpmime-plugin --enable-pgpinline-plugin --disable-fancy-plugin
+ --disable-litehtml --disable-pdf --disable-vcalendar-plugin
+ --disable-rssyl-plugin --disable-notification-plugin --disable-networkmanager
+ --disable-startup-notification --disable-tnef --disable-ldap --disable-dbus
+ --disable-svg --disable-archive-plugin --disable-libravatar-plugin
+ --disable-spamassassin-plugin --disable-bogofilter-plugin --disable-bsfilter-plugin
+ --disable-clamd-plugin --disable-dillo-plugin --disable-managesieve-plugin
+ --disable-jpilot --disable-compface --disable-manual"
+hostmakedepends="pkg-config automake libtool gettext-devel"
+makedepends="gtk+3-devel gnutls-devel libetpan-devel enchant2-devel gpgme-devel libSM-devel"
+short_desc="GTK+ based, user-friendly, lightweight, and fast email client"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-3.0-or-later"
+homepage="https://claws-mail.org"
+changelog="https://claws-mail.org/NEWS"
+distfiles="https://www.claws-mail.org/download.php?file=releases/claws-mail-${version}.tar.xz"
+checksum=03e0549d5f0fcd7a59804186524105d05ebb5e534d42a4b86a9a90f729ca255b
