@@ -1,8 +1,8 @@
 # Template file for 'slstatus'
 pkgname=slstatus
-version=20180708
-revision=2
-_commit=f6b8371e357fc014d0e2b923a5ba19df1f926d65
+version=1.1
+revision=1
+_commit=7bd7ca68d4cb041765f9ef8bf2037ed864c933a6
 build_style=gnu-makefile
 short_desc="Suckless status monitor for dwm"
 maintainer="Neel Dhingra <git@wignix.net>"
@@ -10,7 +10,7 @@ license="ISC"
 homepage="https://github.com/ndhingra99/wignix-slstatus"
 distfiles="https://github.com/ndhingra99/wignix-slstatus/archive/${_commit}.tar.gz"
 makedepends="alsa-lib-devel libX11-devel"
-checksum=1e1050757689417925f1bf6b0d735afdcaa93b0f83841d2020ca28d79507c03e
+checksum=e74ed30371e7044698c5af9b0eff5a632f52c7ddb8057b3bee1de4ebaf49ad2a
 
 pre_build() {
 	sed -i -e 's|^CFLAGS *=|override CFLAGS +=|g' \
