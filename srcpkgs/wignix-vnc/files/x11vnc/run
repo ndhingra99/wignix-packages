@@ -8,6 +8,17 @@ exec 2>&1
 until [ -S /tmp/.X11-unix/X0 ] && [ -r /var/run/slim.auth ]; do
 	sleep 2
 done
+# Localhost only unless VNC_LISTEN names an address, and then only with a password.
+if [ -n "$VNC_LISTEN" ]; then
+	pw=${VNC_PASSWD_FILE:-/etc/wignix-vnc.passwd}
+	if [ ! -s "$pw" ]; then
+		echo "VNC_LISTEN is set but $pw is missing: see /etc/wignix-vnc.conf"
+		exec sleep 60
+	fi
+	net="-listen $VNC_LISTEN -no6 -noipv6 -rfbportv6 -1 -rfbauth $pw"
+else
+	net="-localhost -nopw"
+fi
 /usr/lib/wignix-display/headless
-exec x11vnc -display :0 -auth /var/run/slim.auth -localhost -nopw -shared \
+exec x11vnc -display :0 -auth /var/run/slim.auth $net -shared \
 	-forever -xrandr -nap -quiet -rfbport "${VNC_PORT:-5900}" ${VNC_OPTS}

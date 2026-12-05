@@ -1,7 +1,8 @@
 # Template file for 'wignix-vnc'
 pkgname=wignix-vnc
 version=1
-revision=1
+revision=3
+conf_files="/etc/wignix-vnc.conf"
 depends="x11vnc wignix-display"
 short_desc="VNC mirror of the X display, headless capable, off by default"
 maintainer="Neel Dhingra <git@wignix.net>"
