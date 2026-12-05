@@ -7,9 +7,11 @@ GPIO1 the headphone amplifier, so with that fixup the headphones never
 sound and the speaker dies as soon as the jack is in. Give the machine its
 own fixup: both GPIO lines, switched by the jack, nothing else.
 
+diff --git a/sound/hda/codecs/cirrus/cs420x.c b/sound/hda/codecs/cirrus/cs420x.c
+index 85c2ecf46d383..b85c0fe450eb2 100644
 --- a/sound/hda/codecs/cirrus/cs420x.c
 +++ b/sound/hda/codecs/cirrus/cs420x.c
-@@ -559,6 +559,7 @@
+@@ -559,6 +559,7 @@ enum {
  	CS4208_MBP11,
  	CS4208_MACMINI,
  	CS4208_GPIO0,
@@ -17,7 +19,7 @@ own fixup: both GPIO lines, switched by the jack, nothing else.
  };
  
  static const struct hda_model_fixup cs4208_models[] = {
-@@ -566,6 +567,7 @@
+@@ -566,6 +567,7 @@ static const struct hda_model_fixup cs4208_models[] = {
  	{ .id = CS4208_MBA6, .name = "mba6" },
  	{ .id = CS4208_MBP11, .name = "mbp11" },
  	{ .id = CS4208_MACMINI, .name = "macmini" },
@@ -25,7 +27,7 @@ own fixup: both GPIO lines, switched by the jack, nothing else.
  	{}
  };
  
-@@ -581,7 +583,7 @@
+@@ -580,7 +582,7 @@ static const struct hda_quirk cs4208_mac_fixup_tbl[] = {
  	SND_PCI_QUIRK(0x106b, 0x6c00, "MacMini 7,1", CS4208_MACMINI),
  	SND_PCI_QUIRK(0x106b, 0x7100, "MacBookAir 6,1", CS4208_MBA6),
  	SND_PCI_QUIRK(0x106b, 0x7200, "MacBookAir 6,2", CS4208_MBA6),
@@ -33,8 +35,8 @@ own fixup: both GPIO lines, switched by the jack, nothing else.
 +	SND_PCI_QUIRK(0x106b, 0x7800, "MacPro 6,1", CS4208_MACPRO61),
  	SND_PCI_QUIRK(0x106b, 0x7b00, "MacBookPro 12,1", CS4208_MBP11),
  	SND_PCI_QUIRK(0x106b, 0x7f00, "iMac 16,1", CS4208_MBP11),
- 	SND_PCI_QUIRK(0x8086, 0x7270, "MacBookAir 7,2", CS4208_MBA6),
-@@ -600,6 +602,19 @@
+ 	{} /* terminator */
+@@ -599,6 +601,19 @@ static void cs4208_fixup_gpio0(struct hda_codec *codec,
  	}
  }
  
@@ -54,7 +56,7 @@ own fixup: both GPIO lines, switched by the jack, nothing else.
  static const struct hda_fixup cs4208_fixups[];
  
  /* remap the fixup from codec SSID and apply it */
-@@ -684,6 +699,10 @@
+@@ -682,6 +697,10 @@ static const struct hda_fixup cs4208_fixups[] = {
  		.chained = true,
  		.chain_id = CS4208_GPIO0,
  	},

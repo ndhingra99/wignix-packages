@@ -1,6 +1,6 @@
 # Template file for 'librewolf'
 pkgname=librewolf
-version=160.0.1
+version=161.0.1
 revision=1
 _lwrel=1
 _llvmver=23
@@ -22,7 +22,7 @@ license="MPL-2.0 AND GPL-3.0-only AND LGPL-2.1-only AND LGPL-3.0-only"
 homepage="https://librewolf.net/"
 changelog="https://codeberg.org/librewolf/source/releases"
 distfiles="https://librewolf.dev/api/packages/librewolf/generic/librewolf-source/${version}-${_lwrel}/librewolf-${version}-${_lwrel}.source.tar.gz"
-checksum=bcd5d6a782f713458794cd38109ed3b7e8e57f23523339ee78f9af78d0c71990
+checksum=2100e25450eac88c9bd80ac5ef70fd565ecca2f7b43bd8daea81c89cf5bbeb27
 wrksrc="librewolf-${version}-${_lwrel}"
 lib32disabled=yes
 nocross=yes
