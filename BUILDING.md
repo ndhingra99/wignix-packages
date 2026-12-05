@@ -3,7 +3,7 @@
 How to build the package tree of this branch, bring in changes from
 upstream Void, and turn the result into a disk image for the ThinkPad 770.
 
-Upstream base: void-packages `988619731769a568ed4a48f6c688c3be23a4f165`.
+Upstream base: void-packages `ff65d0f7be2674d13ae8c92d33a8e0abe3dae99e`.
 The update procedure below reads and rewrites this line.
 
 ## Layout
