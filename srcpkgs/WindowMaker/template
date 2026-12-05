@@ -1,7 +1,7 @@
 # Template file for 'WindowMaker'
 pkgname=WindowMaker
 version=0.96.0
-revision=44
+revision=45
 patch_args="-Np1"
 build_style=gnu-configure
 configure_args="--enable-xinerama --localedir=/usr/share/locale
@@ -62,12 +62,12 @@ post_install() {
 	# application menus into what the bar can show.
 	command -v gmenudbusmenuproxy >/dev/null && gmenudbusmenuproxy &
 	command -v wignix-menu >/dev/null && wignix-menu &
-	# First login with a network: the per-user LTS node through nvm, and the
-	# per-user stable Rust through the official rustup-init script.
+	# First login with a network: the per-user LTS node through nvm, and, for
+	# the user dev only, the stable Rust through the official rustup-init script.
 	if command -v wignix-node-setup >/dev/null && [ ! -d "$HOME/.nvm/versions/node" ] && ip route | grep -q '^default'; then
 		(sleep 20; urxvt -title "Node setup" -e wignix-node-setup) &
 	fi
-	if command -v wignix-rust-setup >/dev/null && [ ! -d "$HOME/.rustup/toolchains" ] && ip route | grep -q '^default'; then
+	if [ "$(id -un)" = dev ] && command -v wignix-rust-setup >/dev/null && [ ! -d "$HOME/.rustup/toolchains" ] && ip route | grep -q '^default'; then
 		(sleep 20; urxvt -title "Rust setup" -e wignix-rust-setup) &
 	fi
 	wmclock &
