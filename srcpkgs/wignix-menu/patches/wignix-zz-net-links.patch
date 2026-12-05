@@ -1,0 +1,80 @@
+Network: buttons for network hardware only; gateway and DNS optional
+
+The bar shows an interface only when a device backs it, so bridges, VM
+taps and VPN tunnels get no button. A static address may leave out the
+gateway and DNS servers: such a link reaches only its own network, gets no
+default route and leaves resolv.conf to the other links. The helper
+checks every address before it reaches dhcpcd.conf.
+
+diff --git a/src/networkmenu.cpp b/src/networkmenu.cpp
+index 864ba58..c827ae6 100644
+--- a/src/networkmenu.cpp
++++ b/src/networkmenu.cpp
+@@ -41,19 +41,15 @@ NetworkMenus::NetworkMenus(QWidget *parent) : QWidget(parent), m_timer(new QTime
+     refresh();
+ }
+ 
++/* Only the machine's own network hardware: an interface backed by a device
++ * (built in or USB). Bridges, VM taps, VPN tunnels and loopback have none. */
+ QStringList NetworkMenus::interfaces() const
+ {
+     QStringList out;
+     const QStringList all = QDir(QStringLiteral("/sys/class/net")).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+-    for (const QString &name : all) {
+-        if (name == QLatin1String("lo") || name.startsWith(QLatin1String("sit")) || name.startsWith(QLatin1String("dummy")))
+-            continue;
+-        /* VPN tunnels are not the user's links: no button for WireGuard */
+-        QFile uevent(QStringLiteral("/sys/class/net/") + name + QStringLiteral("/uevent"));
+-        if (uevent.open(QIODevice::ReadOnly) && QString::fromLatin1(uevent.readAll()).contains(QLatin1String("DEVTYPE=wireguard")))
+-            continue;
+-        out << name;
+-    }
++    for (const QString &name : all)
++        if (QFileInfo::exists(QStringLiteral("/sys/class/net/") + name + QStringLiteral("/device")))
++            out << name;
+     return out;
+ }
+ 
+@@ -622,15 +618,18 @@ void NetworkMenus::configureAddress(const QString &iface)
+     QLineEdit *addr = new QLineEdit(&dlg);
+     addr->setPlaceholderText(QStringLiteral("192.168.1.50/24"));
+     QLineEdit *gw = new QLineEdit(&dlg);
+-    gw->setPlaceholderText(QStringLiteral("192.168.1.1"));
++    gw->setPlaceholderText(tr("optional"));
+     QLineEdit *dns = new QLineEdit(&dlg);
+-    dns->setPlaceholderText(QStringLiteral("9.9.9.9 1.1.1.1"));
++    dns->setPlaceholderText(tr("optional"));
+     form->addRow(dhcp);
+     form->addRow(fixed);
+     form->addRow(tr("Address/prefix"), addr);
+     form->addRow(tr("Gateway"), gw);
+     form->addRow(tr("DNS servers"), dns);
+-    form->addRow(new QLabel(tr("DNS servers also apply with DHCP; leave empty to use the ones DHCP offers."), &dlg));
++    QLabel *note = new QLabel(tr("A static address without a gateway reaches only its own network, and the\n"
++                                 "machine keeps its internet route and DNS from its other links.\n"
++                                 "DNS servers also apply with DHCP; leave empty to use the ones DHCP offers."), &dlg);
++    form->addRow(note);
+     QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+     form->addRow(buttons);
+     connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+@@ -662,10 +661,19 @@ void NetworkMenus::configureAddress(const QString &iface)
+         return;
+     QStringList args;
+     if (fixed->isChecked()) {
+-        if (addr->text().trimmed().isEmpty()) {
++        static const QRegularExpression ipv4(QStringLiteral("^((25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1?\\d?\\d)$"));
++        const QString a = addr->text().trimmed(), g = gw->text().trimmed();
++        const int slash = a.indexOf(QLatin1Char('/'));
++        bool okPrefix = false;
++        const int prefix = slash < 0 ? -1 : a.mid(slash + 1).toInt(&okPrefix);
++        if (slash < 0 || !ipv4.match(a.left(slash)).hasMatch() || !okPrefix || prefix < 1 || prefix > 32) {
+             QMessageBox::warning(nullptr, tr("Network"), tr("A static address needs an address and prefix, like 192.168.1.50/24."));
+             return;
+         }
++        if (!g.isEmpty() && !ipv4.match(g).hasMatch()) {
++            QMessageBox::warning(nullptr, tr("Network"), tr("The gateway is an address like 192.168.1.1, or empty."));
++            return;
++        }
+         args << QStringLiteral("static") << iface << addr->text().trimmed() << gw->text().trimmed();
+     } else {
+         args << QStringLiteral("dhcp") << iface;

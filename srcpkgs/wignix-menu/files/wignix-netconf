@@ -5,6 +5,9 @@
 #   wignix-netconf restart dhcpcd|wpa_supplicant
 #   wignix-netconf tz AREA/LOCATION        (points /etc/localtime at the zone)
 # Address settings are kept as an "interface" block in /etc/dhcpcd.conf.
+# A static address without a gateway is a local link only (two machines
+# talking over TCP/IP): it gets no default route, and without DNS servers of
+# its own it leaves resolv.conf to the other links.
 set -e
 conf=/etc/dhcpcd.conf
 cmd=$1; shift
@@ -14,7 +17,17 @@ restart)
     echo "unknown service: $1" >&2; exit 1 ;;
 dhcp|static)
     iface=$1; shift
-    [ -n "$iface" ] && [ -d "/sys/class/net/$iface" ] || { echo "no such interface: $iface" >&2; exit 1; }
+    case "$iface" in ''|.*|*/*) echo "no such interface: $iface" >&2; exit 1 ;; esac
+    [ -d "/sys/class/net/$iface" ] || { echo "no such interface: $iface" >&2; exit 1; }
+    ip4='(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])){3}'
+    n=0
+    for a in "$@"; do
+        n=$((n + 1))
+        # the DNS servers: after the address and gateway when static
+        [ "$cmd" = static ] && [ $n -le 2 ] && continue
+        case "$a" in ''|*[!0-9A-Fa-f:.]*) echo "bad DNS server: $a" >&2; exit 1 ;; esac
+        printf '%s\n' "$a" | grep -qxE "$ip4|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*" || { echo "bad DNS server: $a" >&2; exit 1; }
+    done
     tmp=$(mktemp)
     # drop the old block for this interface
     awk -v i="$iface" '
@@ -23,9 +36,21 @@ dhcp|static)
         !skip { print }' "$conf" > "$tmp" 2>/dev/null || :
     if [ "$cmd" = static ]; then
         addr=$1; gw=$2; shift 2 2>/dev/null || shift $#
+        # one line each, address characters only (grep alone checks line by line)
+        case "$addr$gw" in *[!0-9./]*) echo "bad address: $addr $gw" >&2; exit 1 ;; esac
+        printf '%s\n' "$addr" | grep -qxE "$ip4/([1-9]|[12][0-9]|3[0-2])" || { echo "bad address: $addr" >&2; exit 1; }
+        [ -z "$gw" ] || printf '%s\n' "$gw" | grep -qxE "$ip4" || { echo "bad gateway: $gw" >&2; exit 1; }
         printf '\ninterface %s\nstatic ip_address=%s\n' "$iface" "$addr" >> "$tmp"
-        [ -n "$gw" ] && printf 'static routers=%s\n' "$gw" >> "$tmp"
-        [ $# -gt 0 ] && printf 'static domain_name_servers=%s\n' "$*" >> "$tmp"
+        if [ -n "$gw" ]; then
+            printf 'static routers=%s\n' "$gw" >> "$tmp"
+        else
+            printf 'nogateway\n' >> "$tmp"
+        fi
+        if [ $# -gt 0 ]; then
+            printf 'static domain_name_servers=%s\n' "$*" >> "$tmp"
+        else
+            printf 'nohook resolv.conf\n' >> "$tmp"
+        fi
     elif [ $# -gt 0 ]; then
         printf '\ninterface %s\nstatic domain_name_servers=%s\n' "$iface" "$*" >> "$tmp"
     fi

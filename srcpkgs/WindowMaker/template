@@ -1,7 +1,7 @@
 # Template file for 'WindowMaker'
 pkgname=WindowMaker
 version=0.96.0
-revision=45
+revision=46
 patch_args="-Np1"
 build_style=gnu-configure
 configure_args="--enable-xinerama --localedir=/usr/share/locale
@@ -97,25 +97,6 @@ post_install() {
 		> ${DESTDIR}/etc/WindowMaker/WMRootMenu
 	vsed -i ${DESTDIR}/usr/bin/wmaker.inst -e '/^\tGenerateMenu$/d'
 
-	# Workspaces 1 to 10, always, on Super+1 to Super+0; there is no menu to add
-	# or remove them. Without this list Window Maker starts with one.
-	sed -i '$d' ${DESTDIR}/etc/WindowMaker/WMState
-	cat >> ${DESTDIR}/etc/WindowMaker/WMState <<-'EOF'
-		  Workspaces = (
-		    { Name = "Workspace 1"; },
-		    { Name = "Workspace 2"; },
-		    { Name = "Workspace 3"; },
-		    { Name = "Workspace 4"; },
-		    { Name = "Workspace 5"; },
-		    { Name = "Workspace 6"; },
-		    { Name = "Workspace 7"; },
-		    { Name = "Workspace 8"; },
-		    { Name = "Workspace 9"; },
-		    { Name = "Workspace 10"; }
-		  );
-		}
-	EOF
-
 	# Window Maker's own icons for the terminal and the file manager, even when
 	# the application offers one of its own.
 	sed -i '/^  "\*" = /i\
@@ -130,17 +111,17 @@ post_install() {
 	cp "IRIX tiles/"*.png ${DESTDIR}/usr/share/WindowMaker/Backgrounds/IRIX/
 	cp "IRIX tiles/"*.png ${DESTDIR}/etc/skel/Pictures/Backgrounds/
 
-	# Global defaults: the terminal's Terminus face everywhere, Super as the modifier, no dock or clip (dockapps sit at
-	# their default icon positions) that new and maximized windows keep off, no
-	# workspace switching while dragging,
-	# Super+d run dialog, Super+N / Super+Shift+N workspaces, tiled IRIX
-	# background. Print belongs to the root menu's Screenshot entry
-	# (wignix-screenshot), so Window Maker's own full-screen capture is
-	# unbound. Everything else stays upstream.
+	# Global defaults: the terminal's Terminus face everywhere, Super as the
+	# modifier, no dock or clip (dockapps sit at their default icon positions)
+	# that new and maximized windows keep off, one desktop (the window manager
+	# has no workspaces), Super+d run dialog, tiled IRIX background. Print
+	# belongs to the root menu's Screenshot entry (wignix-screenshot), so
+	# Window Maker's own full-screen capture is unbound. Everything else
+	# stays upstream.
 	_wm=${DESTDIR}/etc/WindowMaker/WindowMaker
-	for _k in ModifierKey DisableDock DisableClip NoWindowOverIcons DontLinkWorkspaces WorkspaceBack \
-		RunKey CloseKey ScreenCaptureKey Workspace{1..10}Key MoveToWorkspace{1..10}Key \
-		WindowTitleFont MenuTitleFont MenuTextFont IconTitleFont ClipTitleFont LargeDisplayFont; do
+	for _k in ModifierKey DisableDock DisableClip NoWindowOverIcons WorkspaceBack \
+		RunKey CloseKey ScreenCaptureKey \
+		WindowTitleFont MenuTitleFont MenuTextFont IconTitleFont ClipTitleFont; do
 		sed -i "/^\s*${_k} = /d" ${_wm}
 	done
 	sed -i '$d' ${_wm}
@@ -151,35 +132,13 @@ post_install() {
 		MenuTextFont = "Terminus:pixelsize=16";
 		IconTitleFont = "Terminus:pixelsize=12";
 		ClipTitleFont = "Terminus:bold:pixelsize=12";
-		LargeDisplayFont = "Terminus:bold:pixelsize=32";
 		DisableDock = YES;
 		DisableClip = YES;
 		NoWindowOverIcons = YES;
-		DontLinkWorkspaces = YES;
 		WorkspaceBack = (tpixmap, "/usr/share/WindowMaker/Backgrounds/IRIX/Scatter Classic.png", black);
 		RunKey = "Mod4+d";
 		CloseKey = "Mod4+Shift+q";
 		ScreenCaptureKey = None;
-		Workspace1Key = "Mod4+1";
-		Workspace2Key = "Mod4+2";
-		Workspace3Key = "Mod4+3";
-		Workspace4Key = "Mod4+4";
-		Workspace5Key = "Mod4+5";
-		Workspace6Key = "Mod4+6";
-		Workspace7Key = "Mod4+7";
-		Workspace8Key = "Mod4+8";
-		Workspace9Key = "Mod4+9";
-		Workspace10Key = "Mod4+0";
-		MoveToWorkspace1Key = "Mod4+Shift+1";
-		MoveToWorkspace2Key = "Mod4+Shift+2";
-		MoveToWorkspace3Key = "Mod4+Shift+3";
-		MoveToWorkspace4Key = "Mod4+Shift+4";
-		MoveToWorkspace5Key = "Mod4+Shift+5";
-		MoveToWorkspace6Key = "Mod4+Shift+6";
-		MoveToWorkspace7Key = "Mod4+Shift+7";
-		MoveToWorkspace8Key = "Mod4+Shift+8";
-		MoveToWorkspace9Key = "Mod4+Shift+9";
-		MoveToWorkspace10Key = "Mod4+Shift+0";
 	}
 	EOF
 }
