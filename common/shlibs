@@ -4703,3 +4703,8 @@ libcgif.so.0 cgif-0.5.3_1
 libdsk.so.5 libdsk-1.5.22_1
 libblend2d.so libblend2d-0.21.2_1
 libqjs.so.0 libquickjs-ng-0.18.0_1
+libglib-1.2.so.0 glib1-1.2.10_2
+libgmodule-1.2.so.0 glib1-1.2.10_2
+libgthread-1.2.so.0 glib1-1.2.10_2
+libgdk-1.2.so.0 gtk1-1.2.10_2
+libgtk-1.2.so.0 gtk1-1.2.10_2

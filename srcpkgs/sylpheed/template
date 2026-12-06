@@ -1,0 +1,44 @@
+# Template file for 'sylpheed'
+pkgname=sylpheed
+version=1.0.6
+revision=1
+_commit=c855656ac67686fcb94a22ed8bcc8cf4bc29dd9d
+archs="i586*"
+build_style=gnu-configure
+wrksrc="wignix-sylpheed-${_commit}"
+# WigNix i586: Sylpheed 1.0, the last GTK+ 1.2 release, kept alive in
+# wignix-sylpheed (TLS with certificate checks, modern compilers). No GPG,
+# LDAP, JPilot or image libraries: a mail client the Pentium MMX can carry.
+configure_args="--enable-ssl --disable-gpgme --disable-ldap --disable-jpilot
+ --disable-gdk-pixbuf --disable-imlib --disable-glibtest --disable-gtktest"
+# GLib 1.2 headers use GNU89 "extern inline"; C99 rules define the
+# functions in every object file.
+CFLAGS="-fgnu89-inline"
+hostmakedepends="pkg-config gettext"
+makedepends="gtk1-devel glib1-devel openssl-devel libX11-devel libXext-devel libXi-devel"
+depends="ca-certificates"
+short_desc="Lightweight GTK+ 1.2 mail client (Sylpheed 1.0, WigNix)"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="GPL-2.0-or-later"
+homepage="https://github.com/ndhingra99/wignix-sylpheed"
+distfiles="https://github.com/ndhingra99/wignix-sylpheed/archive/${_commit}.tar.gz"
+checksum=36dbf3ec90511b4ffed765d042ea07eb861c2ef5a6246ede37bd8b6c8f90df40
+
+pre_configure() {
+	# gtk-config and glib-config print /usr paths; point them into the sysroot.
+	local c
+	for c in gtk-config glib-config; do
+		cat > ${wrksrc}/${c}-sysroot <<-EOS
+		#!/bin/sh
+		sh ${XBPS_CROSS_BASE}/usr/bin/${c} "\$@" | sed -e "s#-I/usr#-I${XBPS_CROSS_BASE}/usr#g" -e "s#-L/usr#-L${XBPS_CROSS_BASE}/usr#g"
+		EOS
+		chmod 755 ${wrksrc}/${c}-sysroot
+	done
+}
+
+do_configure() {
+	# This configure takes GTK_CONFIG and GLIB_CONFIG from the environment
+	# only, and only as absolute paths.
+	GTK_CONFIG=${wrksrc}/gtk-config-sysroot GLIB_CONFIG=${wrksrc}/glib-config-sysroot \
+		./configure ${configure_args}
+}

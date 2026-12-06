@@ -16,7 +16,6 @@ checksum="9608e9e59391a997cfbaef22128ead5e0774e4aeb24c93b1ce0c0ba7f2a07df7
 hostmakedepends="squashfs-tools"
 nostrip=yes
 noverifyrdeps=yes
-noshlibprovides=yes
 create_wrksrc=yes
 do_extract() {
 	local f
