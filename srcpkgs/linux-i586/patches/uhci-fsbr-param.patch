@@ -1,0 +1,44 @@
+uhci-hcd: fsbr module parameter, off by default
+
+Full-Speed Bandwidth Reclamation makes the controller loop over the bulk
+and control queues for the rest of every frame while any of them is
+active. Each pass reads the schedule from RAM; on the ThinkPad 770
+(Pentium MMX, slow front-side bus) a USB Wi-Fi adapter, which always has
+receive URBs queued, kept it on during all traffic, and the CPU ran a fixed
+job 4.5 times slower while profiling showed it mostly idle. Off, every
+queue is still served once per 1 ms frame. uhci_hcd.fsbr=1 restores it;
+the parameter is writable at run time.
+
+--- a/drivers/usb/host/uhci-hcd.c
++++ b/drivers/usb/host/uhci-hcd.c
+@@ -75,6 +75,18 @@
+ static int debug = 1;
+ module_param(debug, int, S_IRUGO | S_IWUSR);
+ MODULE_PARM_DESC(debug, "Debug level");
++
++/*
++ * Full-Speed Bandwidth Reclamation keeps the controller looping over the bulk
++ * and control queues for the rest of each frame while any of them is active.
++ * Every pass reads the schedule from memory, which on a slow front-side bus
++ * (a Pentium MMX) starves the CPU while, say, a USB network adapter keeps
++ * receive URBs queued. Off, each queue is still served once per frame.
++ * Writable at run time; applies to URBs submitted afterwards.
++ */
++static bool uhci_fsbr;
++module_param_named(fsbr, uhci_fsbr, bool, S_IRUGO | S_IWUSR);
++MODULE_PARM_DESC(fsbr, "Full-Speed Bandwidth Reclamation for bulk and control transfers (default off)");
+ static char *errbuf;
+ 
+ #else
+--- a/drivers/usb/host/uhci-q.c
++++ b/drivers/usb/host/uhci-q.c
+@@ -73,7 +73,8 @@
+ {
+ 	struct urb_priv *urbp = urb->hcpriv;
+ 
+-	urbp->fsbr = 1;
++	if (uhci_fsbr)
++		urbp->fsbr = 1;
+ }
+ 
+ static void uhci_urbp_wants_fsbr(struct uhci_hcd *uhci, struct urb_priv *urbp)
