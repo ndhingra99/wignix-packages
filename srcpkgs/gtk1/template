@@ -2,19 +2,45 @@
 # Legacy GTK+ 1.2 runtime for XMMS (TinyCore i486 binaries, /usr/local -> /usr).
 pkgname=gtk1
 version=1.2.10
-revision=1
+revision=2
 archs="i586*"
 depends="glib1"
 short_desc="GTK+ 1.2 runtime libraries (legacy, for XMMS, TinyCore i486 binaries)"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="LGPL-2.0-or-later"
 homepage="http://tinycorelinux.net"
-distfiles="http://tinycorelinux.net/16.x/x86/tcz/gtk1.tcz"
-checksum=9608e9e59391a997cfbaef22128ead5e0774e4aeb24c93b1ce0c0ba7f2a07df7
+distfiles="http://tinycorelinux.net/16.x/x86/tcz/gtk1.tcz
+ http://tinycorelinux.net/16.x/x86/tcz/gtk1-dev.tcz"
+checksum="9608e9e59391a997cfbaef22128ead5e0774e4aeb24c93b1ce0c0ba7f2a07df7
+ b9cf0a7e7f997f785272675851fa1ad3425c045a6a47feee077761f878a8ac0a"
 hostmakedepends="squashfs-tools"
 nostrip=yes
 noverifyrdeps=yes
 noshlibprovides=yes
 create_wrksrc=yes
-do_extract() { unsquashfs -f -d "$wrksrc" $(find ${XBPS_SRCDISTDIR} -name 'gtk1.tcz'|head -1); }
-do_install() { vmkdir usr; cp -a ${wrksrc}/usr/local/. ${DESTDIR}/usr/; }
+do_extract() {
+	local f
+	for f in gtk1 gtk1-dev; do
+		unsquashfs -f -d "$wrksrc" $(find ${XBPS_SRCDISTDIR} -name "$f.tcz" | head -1)
+	done
+}
+do_install() {
+	vmkdir usr
+	cp -a ${wrksrc}/usr/local/. ${DESTDIR}/usr/
+	# TinyCore's prefix is /usr/local
+	sed -i 's|^prefix=/usr/local$|prefix=/usr|' ${DESTDIR}/usr/bin/gtk-config
+	sed -i 's|/usr/local|/usr|g' ${DESTDIR}/usr/lib/pkgconfig/*.pc
+}
+
+gtk1-devel_package() {
+	depends="${sourcepkg}>=${version}_${revision} glib1-devel"
+	short_desc+=" - development files"
+	pkg_install() {
+		vmove usr/include
+		vmove usr/bin
+		vmove "usr/lib/*.a"
+		vmove usr/lib/pkgconfig
+		vmove usr/share/aclocal
+		[ -d ${DESTDIR}/usr/lib/glib ] && vmove usr/lib/glib || :
+	}
+}
