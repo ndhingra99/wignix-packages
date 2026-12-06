@@ -1,4 +1,6 @@
 #!/bin/sh
 # Removes kernels left in /boot that no package owns and that are not
-# running; /boot is small on these machines.
-exec vkpurge rm all >/dev/null
+# running, but keeps the newest of them: the kernel booted before the last
+# update, to go back to from the boot menu if the new one misbehaves.
+old=$(vkpurge list all | head -n -1)
+[ -z "$old" ] || exec vkpurge rm $old >/dev/null
