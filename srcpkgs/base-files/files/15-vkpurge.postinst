@@ -1,0 +1,7 @@
+#!/bin/sh
+# Kernel post-install hook: drop the kernels no package owns, except the one
+# running, before the new initramfs is written and the boot menu rebuilt, so
+# /boot has room and the menu lists only kernels that exist. What is left is
+# the new kernel and the one booted when it was installed.
+vkpurge rm all >/dev/null 2>&1 || :
+exit 0
