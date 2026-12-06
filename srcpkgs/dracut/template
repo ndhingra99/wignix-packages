@@ -1,13 +1,16 @@
 # Template file for 'dracut'
 pkgname=dracut
 version=112
-revision=1
+revision=2
 build_style=configure
 configure_args="--prefix=/usr --sysconfdir=/etc --enable-network-legacy"
 conf_files="/etc/dracut.conf"
 hostmakedepends="pkg-config ruby ruby-asciidoctor"
 makedepends="libkmod-devel"
 depends="bash coreutils cpio eudev gzip kmod>=3.7 kpartx util-linux"
+case "$XBPS_TARGET_MACHINE" in
+	i586*) depends+=" lz4";;  # compress="lz4" (20-wignix-i586.conf)
+esac
 short_desc="Low-level tool for generating an initramfs/initrd image"
 maintainer="Orphaned <orphan@voidlinux.org>"
 license="GPL-2.0-or-later, LGPL-2.0-or-later"
@@ -43,6 +46,23 @@ post_install() {
 	vinstall ${FILESDIR}/kernel-hook-postrm 755 usr/libexec/dracut
 
 	rm -r ${DESTDIR}/usr/lib/kernel
+
+	case "$XBPS_TARGET_MACHINE" in
+	i586*)
+		# WigNix i586: lz4 initramfs by default.
+		vinstall ${FILESDIR}/20-wignix-i586.conf 644 usr/lib/dracut/dracut.conf.d
+		# Modules no Pentium MMX install can use: virtual machines, servers
+		# (persistent memory, SAN), RAID/LVM/btrfs roots, live-ISO boot, UEFI,
+		# other architectures and FIPS mode. dm and crypt stay.
+		for _m in 70nvdimm 74virtfs 74virtiofs 70qemu 70multipath 74lunmask \
+			70mdraid 70dmraid 70lvm 70btrfs 70dmsquash-live \
+			70dmsquash-live-autooverlay 70dmsquash-live-ntfs 70memdisk \
+			70qcom-adsp 70ppcmac 70devicetree-firmware 70uefi-lib \
+			76biosdevname 11fips 11fips-crypto-policies; do
+			rm -rf ${DESTDIR}/usr/lib/dracut/modules.d/$_m
+		done
+		;;
+	esac
 }
 
 dracut-network_package() {
