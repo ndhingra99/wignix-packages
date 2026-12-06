@@ -290,6 +290,10 @@ _EOF
 
 	if [ -n "${pycompile_dirs}" -o -n "${pycompile_module}" ]; then
 		[ -n "$pycompile_version" ] || msg_error "$pkgver: byte-compilation is required, but python_version is not set\n"
+	fi
+	if [ -n "${pycompile_dirs}" -o -n "${pycompile_module}" ] && _wignix_pyc_prebuilt; then
+		: # WigNix i586: the package carries its bytecode; no pycompile trigger.
+	elif [ -n "${pycompile_dirs}" -o -n "${pycompile_module}" ]; then
 		echo "export pycompile_version=\"${pycompile_version}\"" >>$tmpf
 		if [ -n "${pycompile_dirs}" ]; then
 			echo "export pycompile_dirs=\"${pycompile_dirs}\"" >>$tmpf
@@ -379,6 +383,33 @@ _EOF
 		mv $tmpf ${PKGDESTDIR}/REMOVE && chmod 755 ${PKGDESTDIR}/REMOVE
 		;;
 	esac
+}
+
+
+# WigNix i586: compile Python bytecode into the package at build time, so the
+# Pentium MMX never runs compileall at install. unchecked-hash .pyc files are
+# used without comparing them to the source's mtime (which an install need not
+# keep). Falls back to the pycompile trigger when no matching host Python is
+# there (bytecode depends on the X.Y version only, not the architecture).
+_wignix_pyc_prebuilt() {
+	local py d n
+	case "$XBPS_TARGET_MACHINE" in i586*) ;; *) return 1;; esac
+	py=python${pycompile_version}
+	command -v "$py" >/dev/null 2>&1 || return 1
+	[ "$("$py" -c 'import sys; print("%d.%d" % sys.version_info[:2])')" = "$pycompile_version" ] || return 1
+	set --
+	for d in ${pycompile_dirs}; do set -- "$@" "${PKGDESTDIR}/${d#/}"; done
+	for d in ${pycompile_module}; do
+		set -- "$@" "${PKGDESTDIR}/usr/lib/python${pycompile_version}/site-packages/${d}"
+	done
+	[ $# -gt 0 ] || return 1
+	# Files that do not compile (test cases with deliberate syntax errors)
+	# are skipped, as the trigger would; the rest is enough.
+	"$py" -m compileall -q -j0 -f --invalidation-mode unchecked-hash \
+		-s "${PKGDESTDIR}" -p / "$@" >/dev/null 2>&1 || :
+	n=$(find "$@" -name '*.pyc' 2>/dev/null | wc -l)
+	[ "$n" -gt 0 ] || return 1
+	msg_normal "${pkgver:-$pkgname}: ${n} python bytecode files built in, no pycompile trigger\n"
 }
 
 hook() {
