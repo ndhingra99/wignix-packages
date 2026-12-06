@@ -4,3 +4,7 @@ XBPS_DISTFILES_FALLBACK="https://sources.voidlinux.org"
 
 # Skip top-level packages whose binpkg already exists (check_existing_pkg); -f still rebuilds.
 XBPS_PRESERVE_PKGS=yes
+
+# WigNix i586: packages are stored uncompressed. The Pentium MMX spends far
+# longer decompressing zstd than the extra bytes cost; xbps-create --compression.
+XBPS_PKG_COMPTYPE=none
