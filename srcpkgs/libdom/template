@@ -10,6 +10,9 @@ license="MIT"
 homepage="https://www.netsurf-browser.org"
 distfiles="https://download.netsurf-browser.org/libs/releases/libdom-${version}-src.tar.gz"
 checksum=d05e45af16547014c2b0a3aecf3670fa13d419f505b3f5fc7ac8a1491fc30f3c
+# GCC 14+ warns about calloc(sizeof, n) argument order and the Makefile adds
+# -Werror; the environment CFLAGS come after it, so this one is not an error.
+CFLAGS="-Wno-error=calloc-transposed-args"
 
 post_extract() {
 	vsed -i Makefile -e 's/_BSD_SOURCE/_DEFAULT_SOURCE/g'

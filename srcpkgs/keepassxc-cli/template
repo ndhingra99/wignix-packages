@@ -12,7 +12,7 @@ configure_args="-DWITH_TESTS=OFF -DWITH_GUI_TESTS=OFF -DWITH_XC_DOCS=OFF
  -DWITH_XC_SSHAGENT=OFF -DWITH_XC_KEESHARE=OFF -DWITH_XC_FDOSECRETS=OFF"
 hostmakedepends="pkg-config qt5-host-tools qt5-qmake qt5-tools"
 makedepends="qt5-devel qt5-svg-devel qt5-tools-devel botan-devel
- libargon2-devel minizip-devel readline-devel zlib-devel"
+ libargon2-devel minizip-devel readline-devel zlib-devel qrencode-devel"
 short_desc="KeePassXC command line client (Qt 5 series)"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="GPL-2.0-or-later, GPL-3.0-or-later"

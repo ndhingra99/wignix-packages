@@ -15,7 +15,7 @@ maintainer="Leah Neukirchen <leah@vuxu.org>"
 license="GPL-3.0-or-later"
 homepage="https://dillo-browser.github.io/"
 distfiles="https://codeberg.org/dillo/dillo/archive/v${version}.tar.gz"
-checksum=53ce0aaf71dd491a0619ac3830d95b96e39275103fbf0f1443f1a7d99b4344c8
+checksum=567c3e71799ea3671112b3731a879fcaa0ba0a8a254b15e7e8ce4e2d0638c902
 
 pre_configure() {
 	autoreconf -fi
