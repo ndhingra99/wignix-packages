@@ -403,6 +403,12 @@ _wignix_pyc_prebuilt() {
 		set -- "$@" "${PKGDESTDIR}/usr/lib/python${pycompile_version}/site-packages/${d}"
 	done
 	[ $# -gt 0 ] || return 1
+	# Nothing in Python source (a C extension, or a static .a the stock module
+	# list picks up): nothing to compile, so no trigger either.
+	if [ -z "$(find "$@" -name '*.py' 2>/dev/null | head -n1)" ]; then
+		msg_normal "${pkgver:-$pkgname}: no python source to compile, no pycompile trigger\n"
+		return 0
+	fi
 	# Files that do not compile (test cases with deliberate syntax errors)
 	# are skipped, as the trigger would; the rest is enough.
 	"$py" -m compileall -q -j0 -f --invalidation-mode unchecked-hash \
