@@ -1,7 +1,7 @@
 # Template file for 'zramen'
 pkgname=zramen
 version=1.0.1
-revision=1
+revision=2
 depends="virtual?awk bash coreutils grep kmod util-linux"
 short_desc="Manage zram swap space"
 maintainer="Andy Weidenbaum <atweiden@tutanota.de>"
@@ -21,4 +21,9 @@ do_install() {
 	chmod 755 "${PKGDESTDIR}/etc/sv/zramen/finish"
 	chmod 755 "${PKGDESTDIR}/etc/sv/zramen/run"
 	ln -s /run/runit/supervise.zramen "${PKGDESTDIR}/etc/sv/zramen/supervise"
+	# Its output goes to syslog like every other service's.
+	vmkdir etc/sv/zramen/log
+	printf '#!/bin/sh\nexec vlogger -t zramen -p daemon\n' > "${PKGDESTDIR}/etc/sv/zramen/log/run"
+	chmod 755 "${PKGDESTDIR}/etc/sv/zramen/log/run"
+	ln -s /run/runit/supervise.zramen-log "${PKGDESTDIR}/etc/sv/zramen/log/supervise"
 }

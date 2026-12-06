@@ -1,7 +1,7 @@
 # Template file for 'runit-void'
 pkgname=runit-void
 version=20250212
-revision=5
+revision=6
 build_style=gnu-makefile
 depends="virtual?awk procps-ng runit"
 short_desc="Void Linux runit scripts"
@@ -43,6 +43,8 @@ post_install() {
 	rm -rf ${DESTDIR}/etc/runit/runsvdir/default
 	rm -rf ${DESTDIR}/etc/runit/runsvdir/single
 	ln -s runit-init ${DESTDIR}/usr/bin/init
+	# Earlier boots' kernel logs are kept (dmesg.log.1 to .9).
+	vinstall ${FILESDIR}/97-dmesg.sh 644 etc/runit/core-services
 	# The boot greeting names the distribution.
 	vsed -i ${DESTDIR}/etc/runit/1 -e 's/Welcome to Void!/Welcome to WigNix!/'
 }
