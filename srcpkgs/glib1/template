@@ -29,7 +29,7 @@ do_install() {
 	vmkdir usr
 	cp -a ${wrksrc}/usr/local/. ${DESTDIR}/usr/
 	# TinyCore's prefix is /usr/local
-	sed -i 's|^prefix=/usr/local$|prefix=/usr|' ${DESTDIR}/usr/bin/glib-config
+	sed -i 's|/usr/local|/usr|g' ${DESTDIR}/usr/bin/glib-config
 	sed -i 's|/usr/local|/usr|g' ${DESTDIR}/usr/lib/pkgconfig/*.pc
 }
 
