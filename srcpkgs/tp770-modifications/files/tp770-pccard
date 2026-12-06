@@ -1,0 +1,13 @@
+#!/bin/sh
+# tp770-pccard on|off|status: the PC Card (CardBus) slots of the ThinkPad 770.
+# They are off from boot: their driver shares IRQ 11 with USB, so while bound
+# it runs on every USB (Wi-Fi) interrupt. Turn them on before inserting a card.
+D=/sys/bus/pci/drivers/yenta_cardbus
+devs=$(for d in /sys/bus/pci/devices/*; do
+	[ "$(cat $d/class)" = 0x060700 ] && basename $d; done)
+case "$1" in
+on)	for d in $devs; do [ -e $D/$d ] || echo $d > $D/bind; done ;;
+off)	for d in $devs; do [ -e $D/$d ] && echo $d > $D/unbind; done ;;
+status)	for d in $devs; do [ -e $D/$d ] && echo "$d on" || echo "$d off"; done; exit 0 ;;
+*)	echo "usage: tp770-pccard on|off|status" >&2; exit 1 ;;
+esac
