@@ -2,7 +2,7 @@
 pkgname=wignix-installer
 version=1
 revision=26
-archs="x86_64_core2 x86_64_sandy"
+archs="x86_64_core2 x86_64_tiger"
 depends="dialog cryptsetup coreutils util-linux e2fsprogs dosfstools xfsprogs xbps"
 short_desc="Menu-driven installer for this repository"
 maintainer="Neel Dhingra <git@wignix.net>"

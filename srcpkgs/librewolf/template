@@ -4,7 +4,7 @@ version=161.0.1
 revision=1
 _lwrel=1
 _llvmver=23
-archs="x86_64_core2 x86_64_sandy"
+archs="x86_64_core2 x86_64_tiger"
 build_helper="rust"
 hostmakedepends="unzip zip pkg-config perl python3
  yasm rust cargo llvm${_llvmver} clang${_llvmver} lld${_llvmver} libclang${_llvmver}
@@ -29,7 +29,7 @@ nocross=yes
 
 case "$XBPS_TARGET_MACHINE" in
 	x86_64_core2) _march=core2;;
-	x86_64_sandy) _march=sandybridge;;
+	x86_64_tiger) _march=tigerlake;;
 esac
 
 do_build() {

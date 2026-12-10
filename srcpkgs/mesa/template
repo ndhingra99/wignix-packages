@@ -153,42 +153,10 @@ replaces="libGL>=10_1<19.2.5_2 libEGL>=10_1<19.2.5_2 libGLES>=10_1<19.2.5_2"
 _gallium_drivers=" -Dgallium-drivers=softpipe"
 _vulkan_drivers=" -Dvulkan-drivers="
 
-# amd and nvidia drivers on all platforms except where it makes no sense
-# amd implicitly enables clover opencl, also enable hwdec and virgl too
-case "$XBPS_TARGET_MACHINE" in
-	armv5*|mips*) ;;
-	*)
-		_have_nv=yes
-		_have_amd=yes
-		_have_hwdec=yes
-		_have_virgl=yes
-		;;
-esac
-
-# x86 additionally gets intel, vmware and gallium nine
-# aarch64 also gets vmware for VMware Fusion on Apple Silicon
-# arm gets its own drivers (for mali, tegra etc.)
-case "$XBPS_TARGET_MACHINE" in
-	i686*|x86_64*)
-		_have_intel=yes
-		_have_vmware=yes
-		;;
-	aarch64*)
-		_have_arm=yes
-		_have_vmware=yes
-		;;
-	armv[67]*)
-		_have_arm=yes
-		;;
-esac
-
-# Direct3D 12 for Hyper-V GPU-P / WSLg. This relies on additional
-# closed-source drivers which are only available on 64-bit glibc.
-case "$XBPS_TARGET_MACHINE" in
-	aarch64|x86_64)
-		_have_d3d12=yes
-		;;
-esac
+# WigNix tiger: the ThinkPad X1 Nano only. Its Iris Xe (Gen12) takes iris (GL)
+# and anv (Vulkan); video decode is intel-media-driver, not mesa. No AMD,
+# NVIDIA, VMware, virgl, D3D12 or ARM drivers are built.
+_have_intel=yes
 
 if [ "$_have_llvmpipe" ]; then
 	subpackages+=" mesa-vulkan-lavapipe"
@@ -212,8 +180,8 @@ fi
 
 if [ "$_have_intel" ]; then
 	_have_vulkan=yes
-	_gallium_drivers+=",crocus,iris,i915"
-	_vulkan_drivers+=",intel,intel_hasvk"
+	_gallium_drivers+=",iris"
+	_vulkan_drivers+=",intel"
 	subpackages+=" mesa-vulkan-intel"
 	# transitional dummy packages
 	subpackages+=" mesa-intel-dri"

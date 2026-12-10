@@ -8,4 +8,4 @@ XBPS_PKG_OPTIONS_rdma_core="~docs"
 
 # Skip top-level packages whose binpkg already exists (check_existing_pkg); -f still rebuilds.
 XBPS_PRESERVE_PKGS=yes
-XBPS_ALT_REPOSITORY=sandy
+XBPS_ALT_REPOSITORY=tiger

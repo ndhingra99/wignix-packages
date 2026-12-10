@@ -1,3 +1,0 @@
-#!/bin/sh
-[ -d /var/log/wignix-fan ] || mkdir -p /var/log/wignix-fan
-exec svlogd -tt /var/log/wignix-fan

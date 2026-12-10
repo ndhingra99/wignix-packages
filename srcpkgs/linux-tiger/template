@@ -22,9 +22,7 @@ checksum="87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953
 
 python_version=3
 
-archs="x86_64_sandy"
-# Same release directory under /usr/lib/modules as linux-sandy.
-conflicts="linux-sandy"
+archs="x86_64_tiger"
 
 nodebug=yes  # -dbg package is generated below manually
 nostrip=yes

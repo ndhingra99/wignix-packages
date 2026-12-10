@@ -77,7 +77,7 @@ do_configure() {
 	msg_normal "Configuring grub tools...\n"
 	mkdir $wrksrc/build
 	cd $wrksrc/build
-	../configure --host=${XBPS_TARGET_MACHINE%_sandy} ${configure_args} \
+	../configure --host=${XBPS_TARGET_MACHINE%_tiger} ${configure_args} \
 		${_NATIVE_PLATFORM:+--with-platform=${_NATIVE_PLATFORM}}
 
 	for _SUPP_BUILD in ${_SUPPLEMENTARY_BUILDS}; do
@@ -91,7 +91,7 @@ do_configure() {
 			_TARGET=x86_64-linux-musl
 		fi
 		CFLAGS="$freestanding_cflags" \
-		../configure --host=${XBPS_TARGET_MACHINE%_sandy} \
+		../configure --host=${XBPS_TARGET_MACHINE%_tiger} \
 			--target=${_TARGET} \
 			--with-platform=${_PLATFORM} ${configure_args} \
 			--disable-efiemu \

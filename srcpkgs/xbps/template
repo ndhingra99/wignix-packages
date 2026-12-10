@@ -40,7 +40,7 @@ do_configure() {
 }
 
 post_install() {
-	local repo="ssh://repo@wignix.net/sandy" suffix=
+	local repo="ssh://repo@wignix.net/tiger" suffix=
 	case "$XBPS_TARGET_MACHINE" in
 		aarch64*)     suffix="/aarch64";;
 		*-musl)       suffix="/musl";;

@@ -1,0 +1,16 @@
+# Template file for 'tiger-sysctl'
+pkgname=tiger-sysctl
+version=1
+revision=2
+archs="x86_64_tiger"
+short_desc="Kernel hardening and memory tuning for the ThinkPad X1 Nano"
+replaces="sandy-sysctl>=0"
+maintainer="Neel Dhingra <git@wignix.net>"
+license="Public Domain"
+homepage="https://wignix.net/repo/wignix-tiger"
+
+do_install() {
+	vinstall ${FILESDIR}/hardening.conf 644 usr/lib/sysctl.d 20-tiger-hardening.conf
+	vinstall ${FILESDIR}/memory.conf 644 usr/lib/sysctl.d 30-tiger-memory.conf
+	vinstall ${FILESDIR}/kvm.conf 644 usr/lib/modules-load.d
+}

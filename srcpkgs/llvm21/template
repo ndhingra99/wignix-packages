@@ -76,9 +76,7 @@ esac
 case "$XBPS_TARGET_MACHINE" in
 	x86_64*|aarch64*|riscv64*)
 		build_options_default+=" bolt flang"
-		if [ -z "$CROSS_BUILD" ]; then
-			build_options_default+=" offload"
-		fi
+		# WigNix tiger: no offload (no discrete GPU; no AMDGPU/NVPTX backends).
 	;;
 	armv*)
 		nopie=yes
@@ -106,6 +104,12 @@ if [ "$XBPS_TARGET_LIBC" = "musl" ]; then
 else
 	_is_musl="NO"
 fi
+
+# WigNix tiger: the X1 Nano has an Intel CPU and an Iris Xe GPU only. No
+# AMDGPU, NVPTX or other backends; libclc only for SPIR-V (Mesa's Intel
+# OpenCL C compiler). BPF for the kernel's eBPF tooling.
+configure_args+=" -DLLVM_TARGETS_TO_BUILD=X86;BPF;SPIRV
+ -DLIBCLC_TARGETS_TO_BUILD=spirv-mesa3d-;spirv64-mesa3d-"
 
 if [ "$build_option_lto" ]; then
 	configure_args+=" -DLLVM_ENABLE_LTO=On"

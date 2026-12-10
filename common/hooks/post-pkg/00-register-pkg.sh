@@ -20,7 +20,7 @@ hook() {
 	fi
 	arch=$XBPS_TARGET_MACHINE
 	binpkg=${pkgver}.${arch}.xbps
-	binpkg32=${pkgname}-32bit-${version}_${revision}.x86_64_sandy.xbps
+	binpkg32=${pkgname}-32bit-${version}_${revision}.x86_64_tiger.xbps
 	binpkg_dbg=${pkgname}-dbg-${version}_${revision}.${arch}.xbps
 
 	# Register binpkg.
@@ -46,6 +46,6 @@ hook() {
 	fi
 	PKGDESTDIR="${XBPS_DESTDIR}/${pkgname}-32bit-${version}"
 	if [ -d ${PKGDESTDIR} -a -f ${pkgdir}/${binpkg32} ]; then
-		registerpkg ${pkgdir} ${binpkg32} x86_64_sandy
+		registerpkg ${pkgdir} ${binpkg32} x86_64_tiger
 	fi
 }

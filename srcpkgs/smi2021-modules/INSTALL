@@ -1,9 +1,0 @@
-# Out-of-tree modules land in /usr/lib/modules/<kernel>/extra; modprobe only
-# finds them after depmod has indexed that kernel.
-case "${ACTION}" in
-post)
-	for k in usr/lib/modules/*; do
-		[ -d "$k/extra" ] && depmod -a -b . "${k##*/}" 2>/dev/null
-	done
-	;;
-esac

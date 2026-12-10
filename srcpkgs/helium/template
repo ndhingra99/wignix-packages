@@ -7,7 +7,7 @@ _helium_rev=9182fe6c33ea1a8d6cd6e2ee698579e626889ddc
 _search_data=202609082320
 _onboarding=202610161403
 _ublock=1.77.4-4
-archs="x86_64_core2 x86_64_sandy"
+archs="x86_64_core2 x86_64_tiger"
 create_wrksrc=yes
 hostmakedepends="python3 python3-Pillow tar xz zstd unzip gperf bison pkg-config"
 # Tools built during the build (v8_context_snapshot_generator) link against
@@ -43,7 +43,7 @@ nocross=yes
 
 case "$XBPS_TARGET_MACHINE" in
 	x86_64_core2) _march=core2;;
-	x86_64_sandy) _march=sandybridge;;
+	x86_64_tiger) _march=tigerlake;;
 esac
 
 # Helium's scripts build under ./build and read their sources from ./helium-chromium.
