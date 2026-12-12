@@ -1,7 +1,7 @@
 # Template file for 'libdockapp'
 pkgname=libdockapp
 version=0.7.3
-revision=1
+revision=2
 build_style=gnu-configure
 hostmakedepends="autoconf automake font-util libtool m4 pkg-config"
 makedepends="libX11-devel libXext-devel libXpm-devel"
