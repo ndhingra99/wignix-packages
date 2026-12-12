@@ -1,0 +1,22 @@
+Follow the desktop scale: Qt high-DPI scaling on, with high-DPI pixmaps, so
+the bar, its menus and the stylesheet grow with Xft.dpi (2x on the X1 Nano)
+even without QT_ENABLE_HIGHDPI_SCALING. The strut is converted to device
+pixels by KWindowSystem. At 96 dpi nothing changes.
+
+
+diff --git a/src/main.cpp b/src/main.cpp
+index efc21f7..bafbe81 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -65,6 +65,11 @@ void rebuildSystemMenuSignalHandler(int sig)
+ 
+ int main(int argc, char **argv)
+ {
++    // WigNix: follow the desktop scale (Xft.dpi / 96, whole steps) even when
++    // QT_ENABLE_HIGHDPI_SCALING is not in the environment; sizes and the
++    // stylesheet's px stay logical, icons are drawn at the device size.
++    QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
++    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps);
+     QtSingleApplication instance(argc, argv, true);
+     if (instance.sendMessage("Wake up!")) {
+         return 0;
