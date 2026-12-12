@@ -1,7 +1,7 @@
 # Template file for 'wmfortune'
 pkgname=wmfortune
 version=0.241
-revision=1
+revision=2
 build_style=gnu-makefile
 makedepends="libXpm-devel libXext-devel libX11-devel"
 depends="fortune-mod"

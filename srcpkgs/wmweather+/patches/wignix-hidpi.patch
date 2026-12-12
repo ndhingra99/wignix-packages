@@ -117,7 +117,7 @@ diff -ruN -x '*.o' -x '*.orig' a/wmgeneral/wmgeneral-x11.c b/wmgeneral/wmgeneral
  
 diff -ruN -x '*.o' -x '*.orig' a/wmgeneral/wmscale.h b/wmgeneral/wmscale.h
 --- a/wmgeneral/wmscale.h	1969-12-31 16:00:00.000000000 -0800
-+++ b/wmgeneral/wmscale.h	2026-12-12 08:19:13.564846695 -0800
++++ b/wmgeneral/wmscale.h	2026-12-12 08:29:14.245031054 -0800
 @@ -0,0 +1,116 @@
 +/* wmscale.h - WigNix: a 64x64 dock application at the desktop's whole-number
 + * scale, Xft.dpi / 96 (2 on a ~200 dpi panel, 1 when unset).
@@ -174,7 +174,7 @@ diff -ruN -x '*.o' -x '*.orig' a/wmgeneral/wmscale.h b/wmgeneral/wmscale.h
 +		return;
 +	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), in->depth, ZPixmap,
 +			   0, NULL, w * s, h * s, 32, 0);
-+	if (!out || !(out->data = malloc(out->bytes_per_line * h * s))) {
++	if (!out || !(out->data = (char *)malloc(out->bytes_per_line * h * s))) {
 +		if (out)
 +			XDestroyImage(out);
 +		XDestroyImage(in);
@@ -212,7 +212,7 @@ diff -ruN -x '*.o' -x '*.orig' a/wmgeneral/wmscale.h b/wmgeneral/wmscale.h
 +		return mask;
 +	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), 1, ZPixmap,
 +			   0, NULL, w * s, h * s, 8, 0);
-+	if (!out || !(out->data = calloc(out->bytes_per_line, h * s))) {
++	if (!out || !(out->data = (char *)calloc(out->bytes_per_line, h * s))) {
 +		if (out)
 +			XDestroyImage(out);
 +		XDestroyImage(in);

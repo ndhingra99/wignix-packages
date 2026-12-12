@@ -1,7 +1,7 @@
 # Template file for 'wmhikikomori'
 pkgname=wmhikikomori
 version=0.0.1
-revision=1
+revision=2
 makedepends="libXpm-devel libXext-devel libX11-devel"
 short_desc="Window Maker dockapp counting the days since you last went outside"
 maintainer="Neel Dhingra <git@wignix.net>"

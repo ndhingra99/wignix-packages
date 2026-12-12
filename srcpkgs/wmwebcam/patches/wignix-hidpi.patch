@@ -1,0 +1,226 @@
+WigNix: follow the desktop's whole-number scale, Xft.dpi / 96: the windows
+and shape mask are that many times larger and the picture is drawn with
+every pixel repeated (wmscale.h). At 96 dpi nothing changes. minirgb.c also
+gets the <string.h> it needs for memcpy (an error since GCC 14).
+
+diff -ruN -x '*.o' -x '*.orig' a/wmwebcam/minirgb.c b/wmwebcam/minirgb.c
+--- a/wmwebcam/minirgb.c	2026-04-12 06:05:26.000000000 -0700
++++ b/wmwebcam/minirgb.c	2026-12-12 08:28:17.363135612 -0800
+@@ -17,9 +17,11 @@
+  */
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <X11/Xlib.h>
+ #include <X11/Xutil.h>
+ #include "minirgb.h"
++#include "wmscale.h"	/* WigNix: desktop scale */
+ 
+ #undef  MAX
+ #define MAX(a, b)  (((a) > (b)) ? (a) : (b))
+@@ -72,6 +74,7 @@
+     int screen;
+ 
+     minirgb_display = d;
++    wms_init(d);
+     screen = DefaultScreen(minirgb_display);
+     minirgb_visual = XDefaultVisual(minirgb_display, screen);
+     minirgb_depth = XDefaultDepth(minirgb_display, screen);
+@@ -137,14 +140,15 @@
+ {
+     XImage *image = NULL;
+     unsigned int bpp;
+-    unsigned int x0, y0;
++    unsigned int x0, y0, i, j, s = wms_scale;
+     unsigned char *ptr, *col;
+     void (*conv) (unsigned char *, unsigned char, unsigned char, unsigned char, XImage *) = NULL;
+ 
+     if (!minirgb_ok)
+ 	return;
+ 
+-    image = XCreateImage(minirgb_display, minirgb_visual, minirgb_depth, ZPixmap, 0, 0, width, height, 32, 0);
++    /* WigNix: drawn at the desktop scale, every pixel repeated */
++    image = XCreateImage(minirgb_display, minirgb_visual, minirgb_depth, ZPixmap, 0, 0, width * s, height * s, 32, 0);
+     bpp = (image->bits_per_pixel + 7) / 8;
+     switch (bpp) {
+ 	case 2:
+@@ -160,7 +164,7 @@
+ #ifdef VERBOSE
+     printf("minirgb: image %p %dx%d (bpp: %d, bpl: %d)\n", image, width, height, bpp, image->bytes_per_line);
+ #endif
+-    image->data = malloc(image->bytes_per_line * height);
++    image->data = malloc(image->bytes_per_line * height * s);
+     if (!image->data) {
+ 	fprintf(stderr, "minirgb: allocation error\n");
+ 	XDestroyImage(image);
+@@ -170,11 +174,14 @@
+     for (y0 = 0; y0 < height; y0++) {
+ 	for (x0 = 0; x0 < width; x0++) {
+ 	    col = rgb_image->mem + (y0 * rgb_image->rowstride * 3 + x0 * 3);
+-	    ptr = image->data + (y0 * image->bytes_per_line + x0 * bpp);
+-	    conv(ptr, col[0], col[1], col[2], image);
++	    for (j = 0; j < s; j++)
++		for (i = 0; i < s; i++) {
++		    ptr = image->data + ((y0 * s + j) * image->bytes_per_line + (x0 * s + i) * bpp);
++		    conv(ptr, col[0], col[1], col[2], image);
++		}
+ 	}
+     }
+     /* draw image onto drawable */
+-    XPutImage(minirgb_display, drawable, gc, image, 0, 0, x, y, width, height);
++    XPutImage(minirgb_display, drawable, gc, image, 0, 0, x * s, y * s, width * s, height * s);
+     XDestroyImage(image);
+ }
+diff -ruN -x '*.o' -x '*.orig' a/wmwebcam/wmscale.h b/wmwebcam/wmscale.h
+--- a/wmwebcam/wmscale.h	1969-12-31 16:00:00.000000000 -0800
++++ b/wmwebcam/wmscale.h	2026-12-12 08:29:14.938756619 -0800
+@@ -0,0 +1,116 @@
++/* wmscale.h - WigNix: a 64x64 dock application at the desktop's whole-number
++ * scale, Xft.dpi / 96 (2 on a ~200 dpi panel, 1 when unset).
++ *
++ * The application keeps drawing into its unscaled pixmap. wms_copy() puts a
++ * region of it on a window with every pixel repeated wms_scale times each
++ * way, wms_mask() scales a shape bitmap the same way, and pointer
++ * coordinates are divided back by wms_scale. Whole steps keep the pixel art
++ * exact: nothing is smoothed. At scale 1 every call is the plain Xlib one. */
++#ifndef WMSCALE_H
++#define WMSCALE_H
++
++#include <X11/Xlib.h>
++#include <X11/Xutil.h>
++#include <stdlib.h>
++
++static int wms_scale = 1;
++
++static int wms_init(Display *d)
++{
++	char *v = XGetDefault(d, "Xft", "dpi");
++	double dpi = v ? atof(v) : 0;
++
++	wms_scale = dpi >= 144 ? (int)(dpi / 96 + 0.5) : 1;
++	return wms_scale;
++}
++
++/* XCopyArea(src -> dst) with the destination scaled; all arguments are in
++ * unscaled pixels. The source rectangle is clipped to the source drawable. */
++static void wms_copy(Display *d, Drawable src, Drawable dst, GC gc,
++		     int sx, int sy, int w, int h, int dx, int dy)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int sw, sh, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	unsigned long p;
++
++	if (s == 1) {
++		XCopyArea(d, src, dst, gc, sx, sy, w, h, dx, dy);
++		return;
++	}
++	if (!XGetGeometry(d, src, &r, &ui, &ui, &sw, &sh, &u, &u))
++		return;
++	if (sx < 0) { w += sx; dx -= sx; sx = 0; }
++	if (sy < 0) { h += sy; dy -= sy; sy = 0; }
++	if (sx + w > (int)sw) w = sw - sx;
++	if (sy + h > (int)sh) h = sh - sy;
++	if (w <= 0 || h <= 0)
++		return;
++	in = XGetImage(d, src, sx, sy, w, h, AllPlanes, ZPixmap);
++	if (!in)
++		return;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), in->depth, ZPixmap,
++			   0, NULL, w * s, h * s, 32, 0);
++	if (!out || !(out->data = (char *)malloc(out->bytes_per_line * h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return;
++	}
++	for (y = 0; y < h; y++)
++		for (x = 0; x < w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	XPutImage(d, dst, gc, out, 0, 0, dx * s, dy * s, w * s, h * s);
++	XDestroyImage(out);
++	XDestroyImage(in);
++}
++
++/* A new shape bitmap: mask with every bit repeated wms_scale times each way
++ * (the same pixmap at scale 1). */
++static Pixmap wms_mask(Display *d, Drawable on, Pixmap mask)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int w, h, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	Pixmap pm;
++	GC gc;
++	unsigned long p;
++
++	if (s == 1 || mask == None || !XGetGeometry(d, mask, &r, &ui, &ui, &w, &h, &u, &u))
++		return mask;
++	in = XGetImage(d, mask, 0, 0, w, h, 1, ZPixmap);
++	if (!in)
++		return mask;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), 1, ZPixmap,
++			   0, NULL, w * s, h * s, 8, 0);
++	if (!out || !(out->data = (char *)calloc(out->bytes_per_line, h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return mask;
++	}
++	for (y = 0; y < (int)h; y++)
++		for (x = 0; x < (int)w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	pm = XCreatePixmap(d, on, w * s, h * s, 1);
++	gc = XCreateGC(d, pm, 0, NULL);
++	XPutImage(d, pm, gc, out, 0, 0, 0, 0, w * s, h * s);
++	XFreeGC(d, gc);
++	XDestroyImage(out);
++	XDestroyImage(in);
++	return pm;
++}
++
++#endif
+diff -ruN -x '*.o' -x '*.orig' a/wmwebcam/wmwebcam.c b/wmwebcam/wmwebcam.c
+--- a/wmwebcam/wmwebcam.c	2026-12-12 08:27:47.857487351 -0800
++++ b/wmwebcam/wmwebcam.c	2026-12-12 08:28:06.483579514 -0800
+@@ -43,6 +43,7 @@
+ 
+ #include "wmwebcam-mask.xbm"
+ #include "minirgb.h"
++#include "wmscale.h"	/* WigNix: desktop scale */
+ 
+ 
+ //////////////////////// CHANGE THESE IF NECESSARY ///////////////////////////
+@@ -80,10 +81,11 @@
+     Pixmap mask;
+     screen = DefaultScreen(display);
+     root = DefaultRootWindow(display);
++    wms_init(display);
+ 
+     sizehints.flags = USSize;
+-    sizehints.width = 64;
+-    sizehints.height = 64;
++    sizehints.width = 64 * wms_scale;
++    sizehints.height = 64 * wms_scale;
+ 
+     fg = BlackPixel(display, screen);
+     bg = WhitePixel(display, screen);
+@@ -119,6 +121,7 @@
+                   &gcval);
+ 
+     mask = XCreateBitmapFromData(display, win, mask_data, 128, 64);
++    mask = wms_mask(display, win, mask);
+ 
+     XShapeCombineMask(display, win, ShapeBounding, 0, 0,
+                       mask, ShapeSet);

@@ -1,7 +1,7 @@
 # Template file for 'wmwebcam'
 pkgname=wmwebcam
 version=0.3.5
-revision=1
+revision=2
 _commit=251e851a9d59d8bd0263ba1eebe08196f98f6d0b
 build_wrksrc=wmwebcam
 build_style=gnu-makefile
