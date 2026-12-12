@@ -1,7 +1,7 @@
 # Template file for 'wmclock'
 pkgname=wmclock
 version=1.0.16
-revision=2
+revision=3
 build_style=gnu-configure
 hostmakedepends="autoconf automake pkg-config"
 makedepends="libX11-devel libXpm-devel libXext-devel"
