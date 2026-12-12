@@ -1,5 +1,6 @@
 [Default Applications]
 inode/directory=pcmanfm.desktop
+application/pdf=org.pwmt.zathura.desktop
 image/jpeg=feh-open.desktop
 image/png=feh-open.desktop
 image/bmp=feh-open.desktop
