@@ -1,0 +1,186 @@
+WigNix: follow the desktop's whole-number scale, Xft.dpi / 96: the windows
+and shape mask are that many times larger, the 64x64 pixmap is drawn with
+every pixel repeated (wmscale.h), and pointer coordinates are divided back
+before the mouse regions are checked. At 96 dpi nothing changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/src/wmnd.c b/src/wmnd.c
+--- a/src/wmnd.c	2020-04-04 07:59:27.000000000 -0700
++++ b/src/wmnd.c	2026-12-12 08:25:33.708073383 -0800
+@@ -15,6 +15,7 @@
+ #include "master.xpm"
+ #include "drivers.h"
+ #include "messages.h"
++#include "wmscale.h"	/* WigNix: desktop scale */
+ 
+ 
+ struct var *vars;        /* config file option structure */
+@@ -94,6 +95,10 @@
+   register int i;
+   register int found = 0;
+ 
++  /* event coordinates are on the scaled window */
++  x /= wms_scale;
++  y /= wms_scale;
++
+   for(i = 0; i < 32 && !found; i++)
+   {
+     if(mr[i].enable && x >= mr[i].x &&
+@@ -113,9 +118,9 @@
+   if(dockapp.update)
+   {
+     msg_dbg(__POSITION__, "redrawing window");
+-    XCopyArea(dockapp.d, dockapp.pixmap, dockapp.iconwin, dockapp.gc,
++    wms_copy(dockapp.d, dockapp.pixmap, dockapp.iconwin, dockapp.gc,
+ 	0, 0, dockapp.width, dockapp.height, 0, 0);
+-    XCopyArea(dockapp.d, dockapp.pixmap, dockapp.win, dockapp.gc,
++    wms_copy(dockapp.d, dockapp.pixmap, dockapp.win, dockapp.gc,
+ 	0, 0, dockapp.width, dockapp.height, 0, 0);
+     dockapp.update = 0;
+   }
+@@ -162,6 +167,7 @@
+   dockapp.height = height;
+   dockapp.screen = DefaultScreen(dockapp.d);
+   dockapp.root = DefaultRootWindow(dockapp.d);
++  wms_init(dockapp.d);
+ 
+   /* parse the geometry spec, if any */
+   geometry = value("geometry");
+@@ -174,8 +180,8 @@
+   sizehints.flags = USSize | (geometry? USPosition: 0);
+   sizehints.x = dockapp.x;
+   sizehints.y = dockapp.y;
+-  sizehints.width = width;
+-  sizehints.height = height;
++  sizehints.width = width * wms_scale;
++  sizehints.height = height * wms_scale;
+ 
+   fg = BlackPixel(dockapp.d, dockapp.screen);
+   bg = WhitePixel(dockapp.d, dockapp.screen);
+@@ -226,6 +232,7 @@
+     msg_err("not enough colors!");
+     exit(-1);
+   }
++  dockapp.mask = wms_mask(dockapp.d, dockapp.win, dockapp.mask);
+   XShapeCombineMask(dockapp.d, dockapp.win, ShapeBounding, 0, 0,
+       dockapp.mask, ShapeSet);
+   XShapeCombineMask(dockapp.d, dockapp.iconwin, ShapeBounding, 0, 0,
+diff -ruN -x '*.o' -x '*.orig' a/src/wmscale.h b/src/wmscale.h
+--- a/src/wmscale.h	1969-12-31 16:00:00.000000000 -0800
++++ b/src/wmscale.h	2026-12-12 08:25:33.611836660 -0800
+@@ -0,0 +1,116 @@
++/* wmscale.h - WigNix: a 64x64 dock application at the desktop's whole-number
++ * scale, Xft.dpi / 96 (2 on a ~200 dpi panel, 1 when unset).
++ *
++ * The application keeps drawing into its unscaled pixmap. wms_copy() puts a
++ * region of it on a window with every pixel repeated wms_scale times each
++ * way, wms_mask() scales a shape bitmap the same way, and pointer
++ * coordinates are divided back by wms_scale. Whole steps keep the pixel art
++ * exact: nothing is smoothed. At scale 1 every call is the plain Xlib one. */
++#ifndef WMSCALE_H
++#define WMSCALE_H
++
++#include <X11/Xlib.h>
++#include <X11/Xutil.h>
++#include <stdlib.h>
++
++static int wms_scale = 1;
++
++static int wms_init(Display *d)
++{
++	char *v = XGetDefault(d, "Xft", "dpi");
++	double dpi = v ? atof(v) : 0;
++
++	wms_scale = dpi >= 144 ? (int)(dpi / 96 + 0.5) : 1;
++	return wms_scale;
++}
++
++/* XCopyArea(src -> dst) with the destination scaled; all arguments are in
++ * unscaled pixels. The source rectangle is clipped to the source drawable. */
++static void wms_copy(Display *d, Drawable src, Drawable dst, GC gc,
++		     int sx, int sy, int w, int h, int dx, int dy)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int sw, sh, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	unsigned long p;
++
++	if (s == 1) {
++		XCopyArea(d, src, dst, gc, sx, sy, w, h, dx, dy);
++		return;
++	}
++	if (!XGetGeometry(d, src, &r, &ui, &ui, &sw, &sh, &u, &u))
++		return;
++	if (sx < 0) { w += sx; dx -= sx; sx = 0; }
++	if (sy < 0) { h += sy; dy -= sy; sy = 0; }
++	if (sx + w > (int)sw) w = sw - sx;
++	if (sy + h > (int)sh) h = sh - sy;
++	if (w <= 0 || h <= 0)
++		return;
++	in = XGetImage(d, src, sx, sy, w, h, AllPlanes, ZPixmap);
++	if (!in)
++		return;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), in->depth, ZPixmap,
++			   0, NULL, w * s, h * s, 32, 0);
++	if (!out || !(out->data = malloc(out->bytes_per_line * h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return;
++	}
++	for (y = 0; y < h; y++)
++		for (x = 0; x < w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	XPutImage(d, dst, gc, out, 0, 0, dx * s, dy * s, w * s, h * s);
++	XDestroyImage(out);
++	XDestroyImage(in);
++}
++
++/* A new shape bitmap: mask with every bit repeated wms_scale times each way
++ * (the same pixmap at scale 1). */
++static Pixmap wms_mask(Display *d, Drawable on, Pixmap mask)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int w, h, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	Pixmap pm;
++	GC gc;
++	unsigned long p;
++
++	if (s == 1 || mask == None || !XGetGeometry(d, mask, &r, &ui, &ui, &w, &h, &u, &u))
++		return mask;
++	in = XGetImage(d, mask, 0, 0, w, h, 1, ZPixmap);
++	if (!in)
++		return mask;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), 1, ZPixmap,
++			   0, NULL, w * s, h * s, 8, 0);
++	if (!out || !(out->data = calloc(out->bytes_per_line, h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return mask;
++	}
++	for (y = 0; y < (int)h; y++)
++		for (x = 0; x < (int)w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	pm = XCreatePixmap(d, on, w * s, h * s, 1);
++	gc = XCreateGC(d, pm, 0, NULL);
++	XPutImage(d, pm, gc, out, 0, 0, 0, 0, w * s, h * s);
++	XFreeGC(d, gc);
++	XDestroyImage(out);
++	XDestroyImage(in);
++	return pm;
++}
++
++#endif

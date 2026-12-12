@@ -1,7 +1,7 @@
 # Template file for 'wmix'
 pkgname=wmix
 version=3.5
-revision=1
+revision=2
 build_style=gnu-configure
 makedepends="alsa-lib-devel libXpm-devel libXrandr-devel"
 short_desc="Featureful WindowMaker dockapp mixer for OSS or ALSA"

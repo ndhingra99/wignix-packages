@@ -1,0 +1,311 @@
+WigNix: follow the desktop's whole-number scale, Xft.dpi / 96: the windows
+and shape mask are that many times larger, the 64x64 pixmap is drawn with
+every pixel repeated (wmscale.h), and pointer coordinates are divided back
+before the mouse regions are checked. At 96 dpi nothing changes.
+The volume display (OSD) is also that many times larger: its bars, margins
+and text, with its font loaded at that pixel size.
+
+diff -ruN -x '*.o' -x '*.orig' a/include/ui_x.h b/include/ui_x.h
+--- a/include/ui_x.h	2019-07-15 03:18:33.000000000 -0700
++++ b/include/ui_x.h	2026-12-12 08:26:29.544924882 -0800
+@@ -31,6 +31,7 @@
+ 
+ void		ui_update	(void);
+ void		redraw_window	(void);
++int		ui_scale	(void);
+ 
+ int		blit_string	(const char *text);
+ void		scroll_text	(int x, int y, int width, bool reset);
+diff -ruN -x '*.o' -x '*.orig' a/misc.c b/misc.c
+--- a/misc.c	2019-05-10 03:04:53.000000000 -0700
++++ b/misc.c	2026-12-12 08:26:29.544044133 -0800
+@@ -33,6 +33,8 @@
+ #include "include/common.h"
+ #include "include/misc.h"
+ 
++int ui_scale(void);	/* ui_x.c: the desktop scale (WigNix) */
++
+ typedef struct {
+     int enable;
+     int x;
+@@ -96,6 +98,10 @@
+     register int i;
+     bool found = false;
+ 
++    /* event coordinates are on the scaled window */
++    x /= ui_scale();
++    y /= ui_scale();
++
+     for (i = 0; i < 16 && !found; i++) {
+ 	if (mr[i].enable && x >= mr[i].x &&
+ 	    x <= mr[i].x + mr[i].width &&
+diff -ruN -x '*.o' -x '*.orig' a/ui_x.c b/ui_x.c
+--- a/ui_x.c	2020-04-18 07:50:20.000000000 -0700
++++ b/ui_x.c	2026-12-12 08:26:29.540443355 -0800
+@@ -46,6 +46,7 @@
+ #include "include/mixer.h"
+ #include "include/ui_x.h"
+ #include "include/config.h"
++#include "wmscale.h"	/* WigNix: desktop scale */
+ 
+ 
+ #ifndef PI
+@@ -112,16 +113,23 @@
+ void dockapp_init(Display *x_display, Bool randr)
+ {
+     display = x_display;
++    wms_init(display);
+     have_randr = randr;
+     dockapp.osd = 0;
+     dockapp.gc = 0;
+ }
+ 
++/* the desktop scale, for the pointer coordinates in check_region() */
++int ui_scale(void)
++{
++    return wms_scale;
++}
++
+ void redraw_window(void)
+ {
+-    XCopyArea(display, dockapp.pixmap, iconwin, dockapp.gc,
++    wms_copy(display, dockapp.pixmap, iconwin, dockapp.gc,
+ 	      0, 0, dockapp.width, dockapp.height, 0, 0);
+-    XCopyArea(display, dockapp.pixmap, win, dockapp.gc,
++    wms_copy(display, dockapp.pixmap, win, dockapp.gc,
+ 	      0, 0, dockapp.width, dockapp.height, 0, 0);
+ }
+ 
+@@ -251,8 +259,8 @@
+     sizehints.flags = USSize | USPosition;
+     sizehints.x = 0;
+     sizehints.y = 0;
+-    sizehints.width = width;
+-    sizehints.height = height;
++    sizehints.width = width * wms_scale;
++    sizehints.height = height * wms_scale;
+ 
+     fg = BlackPixel(display, DefaultScreen(display));
+     bg = WhitePixel(display, DefaultScreen(display));
+@@ -313,6 +321,7 @@
+ 	exit(EXIT_FAILURE);
+     }
+ 
++    dockapp.mask = wms_mask(display, win, dockapp.mask);
+     XShapeCombineMask(display, win, ShapeBounding, 0, 0, dockapp.mask,
+ 		      ShapeSet);
+     XShapeCombineMask(display, iconwin, ShapeBounding, 0, 0, dockapp.mask,
+@@ -380,7 +389,10 @@
+     int width;
+     int x;
+     int y;
++    int s = wms_scale;
++    char font[96];
+ 
++    height *= s;
+     if (have_randr) {
+         if (config.osd_monitor_name) {
+             crtc_info = crtc_info_by_output_name(config.osd_monitor_name);
+@@ -393,9 +405,9 @@
+ 	    crtc_info = crtc_info_by_output_number(config.osd_monitor_number);
+ 	}
+ 
+-        width = crtc_info->width - 200;
+-        x = crtc_info->x + 100;
+-        y = crtc_info->y + crtc_info->height - 120;
++        width = crtc_info->width - 200 * s;
++        x = crtc_info->x + 100 * s;
++        y = crtc_info->y + crtc_info->height - 120 * s;
+ 	XRRFreeCrtcInfo(crtc_info);
+         if (dockapp.osd &&
+             width == dockapp.osd_width &&
+@@ -405,9 +417,9 @@
+             return;
+         }
+     } else {
+-        width = DisplayWidth(display, DefaultScreen(display)) - 200;
+-        x = 100;
+-        y = DisplayHeight(display, 0) - 120;
++        width = DisplayWidth(display, DefaultScreen(display)) - 200 * s;
++        x = 100 * s;
++        y = DisplayHeight(display, 0) - 120 * s;
+     }
+ 
+     sizehints.flags = USSize | USPosition;
+@@ -446,15 +458,15 @@
+      * -misc-fixed-medium-r-normal--36-*-75-75-c-*-iso8859-* */
+ 
+     /* try our cool scaled 36pt fixed font */
+-    fs = XLoadQueryFont(display,
+-	    "-misc-fixed-medium-r-normal--36-*-75-75-c-*-iso8859-*");
++    snprintf(font, sizeof(font), "-misc-fixed-medium-r-normal--%d-*-75-75-c-*-iso8859-*", 36 * s);
++    fs = XLoadQueryFont(display, font);
+ 
+     if (fs == NULL) {
+ 	/* they don't have it! */
+ 	/* try our next preferred font (100dpi sony) */
+ 	fprintf(stderr, "Trying alternate font\n");
+-	fs = XLoadQueryFont(display,
+-		"-sony-fixed-medium-r-normal--24-*-100-100-c-*-iso8859-*");
++	snprintf(font, sizeof(font), "-sony-fixed-medium-r-normal--%d-*-100-100-c-*-iso8859-*", 24 * s);
++	fs = XLoadQueryFont(display, font);
+ 
+ 	/* they don't have the sony font either */
+ 	if (fs == NULL) {
+@@ -491,21 +503,22 @@
+     int i;
+     int foo;
+     static int bar;
++    int s = wms_scale;
+ 
+     if (config.osd) {
+-	foo = (dockapp.osd_width - 20) * volume / 20.0;
++	foo = (dockapp.osd_width - 20 * s) * volume / (20.0 * s);
+ 
+         if (up) {
+             for (i = 1; i <= foo; i++)
+                 XFillRectangle(display, dockapp.osd, dockapp.osd_gc,
+-                               i * 20, 30, 5, 25);
++                               i * 20 * s, 30 * s, 5 * s, 25 * s);
+         } else if (foo < bar) {
+-            XClearArea(display, dockapp.osd, ((foo+1) * 20), 30,
+-                       ((bar-foo) * 20), 25, 1);
++            XClearArea(display, dockapp.osd, ((foo+1) * 20 * s), 30 * s,
++                       ((bar-foo) * 20 * s), 25 * s, 1);
+         } else if (foo > bar) {
+             for (i = (bar > 0 ? bar : 1); i <= foo; i++)
+                 XFillRectangle(display, dockapp.osd, dockapp.osd_gc,
+-                               i * 20, 30, 5, 25);
++                               i * 20 * s, 30 * s, 5 * s, 25 * s);
+         }
+ 	bar = foo;
+     }
+@@ -524,7 +537,7 @@
+ {
+     if (config.osd) {
+ 	XMapRaised(display, dockapp.osd);
+-	XDrawString(display, dockapp.osd, dockapp.osd_gc, 1, 25,
++	XDrawString(display, dockapp.osd, dockapp.osd_gc, wms_scale, 25 * wms_scale,
+ 		mixer_get_channel_name(), strlen(mixer_get_channel_name()));
+ 	update_osd(mixer_get_volume(), true);
+ 	XFlush(display);
+diff -ruN -x '*.o' -x '*.orig' a/wmscale.h b/wmscale.h
+--- a/wmscale.h	1969-12-31 16:00:00.000000000 -0800
++++ b/wmscale.h	2026-12-12 08:26:29.428233876 -0800
+@@ -0,0 +1,116 @@
++/* wmscale.h - WigNix: a 64x64 dock application at the desktop's whole-number
++ * scale, Xft.dpi / 96 (2 on a ~200 dpi panel, 1 when unset).
++ *
++ * The application keeps drawing into its unscaled pixmap. wms_copy() puts a
++ * region of it on a window with every pixel repeated wms_scale times each
++ * way, wms_mask() scales a shape bitmap the same way, and pointer
++ * coordinates are divided back by wms_scale. Whole steps keep the pixel art
++ * exact: nothing is smoothed. At scale 1 every call is the plain Xlib one. */
++#ifndef WMSCALE_H
++#define WMSCALE_H
++
++#include <X11/Xlib.h>
++#include <X11/Xutil.h>
++#include <stdlib.h>
++
++static int wms_scale = 1;
++
++static int wms_init(Display *d)
++{
++	char *v = XGetDefault(d, "Xft", "dpi");
++	double dpi = v ? atof(v) : 0;
++
++	wms_scale = dpi >= 144 ? (int)(dpi / 96 + 0.5) : 1;
++	return wms_scale;
++}
++
++/* XCopyArea(src -> dst) with the destination scaled; all arguments are in
++ * unscaled pixels. The source rectangle is clipped to the source drawable. */
++static void wms_copy(Display *d, Drawable src, Drawable dst, GC gc,
++		     int sx, int sy, int w, int h, int dx, int dy)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int sw, sh, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	unsigned long p;
++
++	if (s == 1) {
++		XCopyArea(d, src, dst, gc, sx, sy, w, h, dx, dy);
++		return;
++	}
++	if (!XGetGeometry(d, src, &r, &ui, &ui, &sw, &sh, &u, &u))
++		return;
++	if (sx < 0) { w += sx; dx -= sx; sx = 0; }
++	if (sy < 0) { h += sy; dy -= sy; sy = 0; }
++	if (sx + w > (int)sw) w = sw - sx;
++	if (sy + h > (int)sh) h = sh - sy;
++	if (w <= 0 || h <= 0)
++		return;
++	in = XGetImage(d, src, sx, sy, w, h, AllPlanes, ZPixmap);
++	if (!in)
++		return;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), in->depth, ZPixmap,
++			   0, NULL, w * s, h * s, 32, 0);
++	if (!out || !(out->data = malloc(out->bytes_per_line * h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return;
++	}
++	for (y = 0; y < h; y++)
++		for (x = 0; x < w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	XPutImage(d, dst, gc, out, 0, 0, dx * s, dy * s, w * s, h * s);
++	XDestroyImage(out);
++	XDestroyImage(in);
++}
++
++/* A new shape bitmap: mask with every bit repeated wms_scale times each way
++ * (the same pixmap at scale 1). */
++static Pixmap wms_mask(Display *d, Drawable on, Pixmap mask)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int w, h, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	Pixmap pm;
++	GC gc;
++	unsigned long p;
++
++	if (s == 1 || mask == None || !XGetGeometry(d, mask, &r, &ui, &ui, &w, &h, &u, &u))
++		return mask;
++	in = XGetImage(d, mask, 0, 0, w, h, 1, ZPixmap);
++	if (!in)
++		return mask;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), 1, ZPixmap,
++			   0, NULL, w * s, h * s, 8, 0);
++	if (!out || !(out->data = calloc(out->bytes_per_line, h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return mask;
++	}
++	for (y = 0; y < (int)h; y++)
++		for (x = 0; x < (int)w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	pm = XCreatePixmap(d, on, w * s, h * s, 1);
++	gc = XCreateGC(d, pm, 0, NULL);
++	XPutImage(d, pm, gc, out, 0, 0, 0, 0, w * s, h * s);
++	XFreeGC(d, gc);
++	XDestroyImage(out);
++	XDestroyImage(in);
++	return pm;
++}
++
++#endif
