@@ -1,0 +1,173 @@
+WigNix: the login screen follows the desktop's whole-number scale, by
+wignix-scale's rule: /etc/wignix/scale if set, else from the primary
+output's real size (slim runs before any session, so there is no Xft.dpi
+to read). Theme fonts in points get that many times 96 dpi, every pixel
+length and position in the theme is multiplied by it, and the panel image
+is drawn with every pixel repeated. At 96 dpi nothing changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/cfg.cpp b/cfg.cpp
+--- a/cfg.cpp	2026-12-12 08:31:49.901030027 -0800
++++ b/cfg.cpp	2026-12-12 08:32:40.235515989 -0800
+@@ -251,8 +251,13 @@
+ 	return (*err == 0) ? l : 0;
+ }
+ 
++int Cfg::scale = 1;
++
+ int Cfg::getIntOption(std::string option) {
+-	return string2int(options[option].c_str());
++	int value = string2int(options[option].c_str());
++
++	/* every integer option but show_username is a length in pixels */
++	return option == "show_username" ? value : value * scale;
+ }
+ 
+ /* Get absolute position */
+@@ -262,7 +267,7 @@
+ 		int result = (max*string2int(position.substr(0, n).c_str())/100) - (width / 2);
+ 		return result < 0 ? 0 : result ;
+ 	} else { /* Absolute X position */
+-		return string2int(position.c_str());
++		return string2int(position.c_str()) * scale;
+ 	}
+ }
+ 
+diff -ruN -x '*.o' -x '*.orig' a/cfg.h b/cfg.h
+--- a/cfg.h	2013-10-01 15:38:05.000000000 -0700
++++ b/cfg.h	2026-12-12 08:32:40.235155831 -0800
+@@ -33,6 +33,9 @@
+ 	const std::string& getError() const;
+ 	std::string& getOption(std::string option);
+ 	int getIntOption(std::string option);
++	/* WigNix: the desktop's whole-number scale; pixel options are
++	 * multiplied by it (set by Panel) */
++	static int scale;
+ 	std::string getWelcomeMessage();
+ 
+ 	static int absolutepos(const std::string &position, int max, int width);
+diff -ruN -x '*.o' -x '*.orig' a/image.cpp b/image.cpp
+--- a/image.cpp	2013-10-01 15:38:05.000000000 -0700
++++ b/image.cpp	2026-12-12 08:32:40.234778553 -0800
+@@ -129,6 +129,37 @@
+ 	area = w * h;
+ }
+ 
++/* WigNix: every pixel repeated factor times each way, for the desktop's
++ * whole-number scale: sharp, unlike Resize's bilinear filter. */
++void
++Image::Scale(const int factor) {
++	if (factor <= 1)
++		return;
++
++	const int w = width * factor, h = height * factor;
++	unsigned char *new_rgb = (unsigned char *) malloc(3 * w * h);
++	unsigned char *new_alpha = NULL;
++	if (png_alpha != NULL)
++		new_alpha = (unsigned char *) malloc(w * h);
++
++	for (int j = 0; j < h; j++)
++		for (int i = 0; i < w; i++) {
++			const int src = (j / factor) * width + i / factor, dst = j * w + i;
++			for (int k = 0; k < 3; k++)
++				new_rgb[3 * dst + k] = rgb_data[3 * src + k];
++			if (new_alpha != NULL)
++				new_alpha[dst] = png_alpha[src];
++		}
++
++	free(rgb_data);
++	free(png_alpha);
++	rgb_data = new_rgb;
++	png_alpha = new_alpha;
++	width = w;
++	height = h;
++	area = w * h;
++}
++
+ void
+ Image::Resize(const int w, const int h) {
+ 
+diff -ruN -x '*.o' -x '*.orig' a/image.h b/image.h
+--- a/image.h	2013-10-01 15:38:05.000000000 -0700
++++ b/image.h	2026-12-12 08:32:40.234269846 -0800
+@@ -52,6 +52,7 @@
+ 
+ 	void Reduce(const int factor);
+ 	void Resize(const int w, const int h);
++	void Scale(const int factor);
+ 	void Merge(Image *background, const int x, const int y);
+ 	void Merge_non_crop(Image* background, const int x, const int y);
+ 	void Crop(const int x, const int y, const int w, const int h);
+diff -ruN -x '*.o' -x '*.orig' a/panel.cpp b/panel.cpp
+--- a/panel.cpp	2026-12-12 08:31:49.917230063 -0800
++++ b/panel.cpp	2026-12-12 08:32:40.236146344 -0800
+@@ -14,6 +14,46 @@
+ #include <X11/extensions/Xrandr.h>
+ #include "panel.h"
+ 
++/* WigNix: the desktop's whole-number scale, by wignix-scale's rule:
++ * /etc/wignix/scale if set, else from the primary output's real size
++ * (1 below 168 dpi, 2 below 264, then 3). slim runs before any session,
++ * so it has no Xft.dpi to read. */
++static int wignixScale(Display *dpy, int scr) {
++	int s = 0;
++	FILE *f = fopen("/etc/wignix/scale", "r");
++	if (f) {
++		if (fscanf(f, "%d", &s) != 1)
++			s = 0;
++		fclose(f);
++	}
++	if (s >= 1)
++		return s;
++
++	double dpi = 0;
++	Window root = RootWindow(dpy, scr);
++	XRRScreenResources *res = XRRGetScreenResources(dpy, root);
++	if (!res)
++		return 1;
++	RROutput primary = XRRGetOutputPrimary(dpy, root);
++	for (int pass = 0; pass < 2 && dpi == 0; pass++)
++		for (int i = 0; i < res->noutput && dpi == 0; i++) {
++			if (pass == 0 && res->outputs[i] != primary)
++				continue;
++			XRROutputInfo *out = XRRGetOutputInfo(dpy, res, res->outputs[i]);
++			if (out && out->connection == RR_Connected && out->crtc && out->mm_width) {
++				XRRCrtcInfo *crtc = XRRGetCrtcInfo(dpy, res, out->crtc);
++				if (crtc) {
++					dpi = crtc->width * 25.4 / out->mm_width;
++					XRRFreeCrtcInfo(crtc);
++				}
++			}
++			if (out)
++				XRRFreeOutputInfo(out);
++		}
++	XRRFreeScreenResources(res);
++	return dpi < 168 ? 1 : dpi < 264 ? 2 : 3;
++}
++
+ using namespace std;
+ 
+ Panel::Panel(Display* dpy, int scr, Window root, Cfg* config,
+@@ -25,6 +65,15 @@
+ 	cfg = config;
+ 	mode = panel_mode;
+ 
++	/* WigNix: theme lengths, fonts (in points) and the panel image follow
++	 * the desktop scale */
++	Cfg::scale = wignixScale(Dpy, Scr);
++	if (Cfg::scale > 1) {
++		FcPattern *dpi = FcPatternCreate();
++		FcPatternAddDouble(dpi, FC_DPI, 96.0 * Cfg::scale);
++		XftDefaultSet(Dpy, dpi);
++	}
++
+ 	session_name = "";
+     session_exec = "";
+ 	if (mode == Mode_Lock) {
+@@ -107,6 +156,7 @@
+ 			exit(ERR_EXIT);
+ 		}
+ 	}
++	image->Scale(Cfg::scale);
+ 
+ 	Image* bg = new Image();
+ 	string bgstyle = cfg->getOption("background_style");
