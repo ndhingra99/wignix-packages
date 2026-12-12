@@ -1,6 +1,8 @@
 #!/bin/sh
 [ -r /etc/X11/Xresources ] && xrdb -merge /etc/X11/Xresources
 [ -r "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources"
+# Desktop scale (wmaker-desktop): Xft.dpi and XSETTINGS for every client.
+[ -r /usr/lib/wignix/scale-session ] && . /usr/lib/wignix/scale-session
 # Key repeat at 1.25x the X default of 25 per second.
 xset r rate 660 31
 # GTK applications hand their menus to the bar along the top.

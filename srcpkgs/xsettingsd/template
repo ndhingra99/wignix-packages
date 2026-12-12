@@ -1,0 +1,20 @@
+# Template file for 'xsettingsd'
+pkgname=xsettingsd
+version=1.0.4
+revision=1
+build_style=cmake
+hostmakedepends="pkg-config libX11-devel"
+makedepends="libX11-devel"
+short_desc="Daemon that implements the XSETTINGS specification"
+maintainer="Duncaen <duncaen@voidlinux.org>"
+license="BSD-3-Clause"
+homepage="https://codeberg.org/derat/xsettingsd"
+changelog="https://codeberg.org/derat/xsettingsd/releases"
+distfiles="https://codeberg.org/derat/xsettingsd/archive/v${version}.tar.gz"
+# Codeberg regenerates its archives; this is the v1.0.4 tag as served 2026-12-12.
+checksum=3a36ce39bfadb3804c76b986c0654d211bb70ba85f900742dd3bb3403d17175f
+
+post_install() {
+	vlicense LICENSE
+	rm -rf "${DESTDIR}/usr/lib/systemd"
+}
