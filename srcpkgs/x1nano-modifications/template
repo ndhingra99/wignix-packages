@@ -1,16 +1,22 @@
 # Template file for 'x1nano-modifications'
 pkgname=x1nano-modifications
 version=1
-revision=1
+revision=2
 depends="linux-tiger tlp mesa-dri mesa-vulkan-intel intel-media-driver
  libva-utils linux-firmware-intel linux-firmware-network sof-firmware
- alsa-ucm-conf alsa-tools"
-short_desc="ThinkPad X1 Nano Gen 1 tuning: Iris Xe video decode, headphone-jack fix"
+ alsa-ucm-conf alsa-tools pipewire wireplumber"
+short_desc="ThinkPad X1 Nano Gen 1 tuning: video decode, speaker correction, headphone-jack fix"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="Public Domain"
 homepage="https://wignix.net"
 
 do_install() {
-	vinstall ${FILESDIR}/60-x1nano-headphone.rules 644 usr/lib/udev/rules.d
+	# The headphone jack's hum: pin 0x1d off once udev has settled.
+	vinstall ${FILESDIR}/90-x1nano-headphone.sh 644 etc/runit/core-services
+	# Speaker correction: a convolver smart filter, on for the speakers only.
+	vinstall ${FILESDIR}/x1nano-speakers.irs 644 usr/share/x1nano-modifications speakers.irs
+	vinstall ${FILESDIR}/90-x1nano-speakers.conf 644 usr/share/wireplumber/wireplumber.conf.d
+	vinstall ${FILESDIR}/x1nano-speakers.lua 644 usr/share/wireplumber/scripts
+	vdoc ${FILESDIR}/README.speakers
 	vinstall ${FILESDIR}/mpv.conf 644 etc/mpv
 }

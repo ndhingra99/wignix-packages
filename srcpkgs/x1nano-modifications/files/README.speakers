@@ -1,0 +1,14 @@
+X1 Nano Gen 1 speaker correction
+================================
+
+x1nano-speakers.irs is "ThinkPadX1NanoGen1/DolbyMusicBalanced.irs" from
+https://github.com/shuhaowu/linux-thinkpad-speaker-improvements
+(commit 2c8360d4cbfd8bc515ebc4561ce3f29650f59bbe), by Shuhao Wu: the impulse
+response of the Windows Dolby "Music, Balanced" speaker tuning on an X1 Nano
+Gen 1, recorded on that machine. The repository states no licence; it is
+shipped here with this credit.
+
+PipeWire's built-in convolver applies it, one channel per side, in the
+"X1 Nano speakers" smart filter (wireplumber.conf.d/90-x1nano-speakers.conf).
+x1nano-speakers.lua turns the filter on in front of the sound card's sink
+while its built-in speakers play, and off for the headphones.
