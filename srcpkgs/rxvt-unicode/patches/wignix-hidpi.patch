@@ -1,0 +1,68 @@
+WigNix: the internal and external borders and the scrollbar follow the
+desktop's whole-number scale, Xft.dpi / 96 (the NeXT scrollbar, drawn from
+fixed pixmaps, keeps its size). Fonts given in points already follow
+Xft.dpi; /etc/X11/Xresources gives urxvt's in points. At 96 dpi nothing
+changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/src/init.C b/src/init.C
+--- a/src/init.C	2026-11-09 20:59:08.000000000 -0800
++++ b/src/init.C	2026-12-12 08:31:10.225564406 -0800
+@@ -700,6 +700,7 @@
+   if (const char *v = rs[Rs_letterSpace])
+     letterSpace = atoi (v);
+ 
++
+   rewrap_always = rewrap_never = 0;
+   if (const char *v = rs[Rs_rewrapMode])
+     if (!strcmp (v, "never"))
+@@ -712,6 +713,10 @@
+       rxvt_warn ("invalid rewrapMode, must be auto, always or never.\n");
+ #endif
+ 
++  /* WigNix: borders follow the desktop scale */
++  int_bwidth *= wignix_scale (dpy);
++  ext_bwidth *= wignix_scale (dpy);
++
+ #ifdef POINTER_BLANK
+   if (rs[Rs_pointerBlankDelay] && (i = atoi (rs[Rs_pointerBlankDelay])) >= 0)
+     pointerBlankDelay = i;
+diff -ruN -x '*.o' -x '*.orig' a/src/rxvt.h b/src/rxvt.h
+--- a/src/rxvt.h	2026-11-09 20:59:08.000000000 -0800
++++ b/src/rxvt.h	2026-12-12 08:31:01.354135983 -0800
+@@ -47,6 +47,18 @@
+ 
+ #include "feature.h"
+ 
++/* WigNix: the desktop's whole-number scale, Xft.dpi / 96 (1 if unset).
++ * Borders and the scrollbar are that many times wider; fonts given in
++ * points already follow Xft.dpi. */
++static inline int
++wignix_scale (Display *dpy)
++{
++  const char *v = XGetDefault (dpy, "Xft", "dpi");
++  double dpi = v ? atof (v) : 0;
++
++  return dpi >= 144 ? (int)(dpi / 96 + 0.5) : 1;
++}
++
+ #if defined (ISO_14755) || defined (ENABLE_PERL)
+ # define ENABLE_OVERLAY 1
+ #endif
+diff -ruN -x '*.o' -x '*.orig' a/src/scrollbar.C b/src/scrollbar.C
+--- a/src/scrollbar.C	2016-06-29 06:47:19.000000000 -0700
++++ b/src/scrollbar.C	2026-12-12 08:31:01.355114199 -0800
+@@ -183,8 +183,12 @@
+     width = SB_WIDTH_RXVT;
+ 
+   if (style != SB_STYLE_NEXT)	/* dishonour request - for now */
+-    if (thickness && (i = atoi (thickness)) >= SB_WIDTH_MINIMUM)
+-      width = min (i, SB_WIDTH_MAXIMUM);
++    {
++      if (thickness && (i = atoi (thickness)) >= SB_WIDTH_MINIMUM)
++        width = min (i, SB_WIDTH_MAXIMUM);
++      /* the NeXT style draws fixed pixmaps; the others scale with the desktop */
++      width *= wignix_scale (term->dpy);
++    }
+ 
+ # ifdef RXVT_SCROLLBAR
+   if (! term->option (Opt_scrollBar_floating) && style == SB_STYLE_RXVT)

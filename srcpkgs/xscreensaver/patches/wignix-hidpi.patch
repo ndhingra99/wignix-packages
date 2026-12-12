@@ -1,0 +1,29 @@
+WigNix: the lock dialog's pixel lengths (padding, shadow, border,
+thermometer, logo) follow the desktop's whole-number scale, Xft.dpi / 96.
+Its fonts are in points and already follow Xft.dpi, and the larger font
+picks the double-size logo. At 96 dpi nothing changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/driver/dialog.c b/driver/dialog.c
+--- a/driver/dialog.c	2026-12-12 08:32:56.497817343 -0800
++++ b/driver/dialog.c	2026-12-12 08:33:05.248885718 -0800
+@@ -1155,6 +1155,20 @@
+ 
+   if (ws->splash_p) ws->thermo_width = 0;
+ 
++  /* WigNix: the dialog's pixel lengths follow the desktop's whole-number
++     scale, Xft.dpi / 96; its fonts, in points, already follow Xft.dpi. */
++  {
++    char *v = XGetDefault (dpy, "Xft", "dpi");
++    double dpi = v ? atof (v) : 0;
++    int s = dpi >= 144 ? (int) (dpi / 96 + 0.5) : 1;
++    ws->preferred_logo_width  *= s;
++    ws->preferred_logo_height *= s;
++    ws->thermo_width     *= s;
++    ws->shadow_width     *= s;
++    ws->border_width     *= s;
++    ws->internal_padding *= s;
++  }
++
+ # ifdef HAVE_UNAME
+   if (!splash_p &&
+       get_boolean_resource (ws->dpy, "passwd.uname", "Passwd.Boolean"))

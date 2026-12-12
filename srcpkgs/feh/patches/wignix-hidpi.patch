@@ -1,0 +1,102 @@
+WigNix: feh's fonts ("Name/size") and its menu follow the desktop's
+whole-number scale, Xft.dpi / 96. At 96 dpi nothing changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/src/feh.h b/src/feh.h
+--- a/src/feh.h	2026-09-16 11:34:14.000000000 -0700
++++ b/src/feh.h	2026-12-12 08:33:38.246114005 -0800
+@@ -200,6 +200,8 @@
+ 
+ /* Imlib stuff */
+ extern Display *disp;
++/* WigNix: the desktop's whole-number scale, Xft.dpi / 96 */
++extern int feh_scale;
+ extern Visual *vis;
+ extern Colormap cm;
+ extern int depth;
+diff -ruN -x '*.o' -x '*.orig' a/src/gib_imlib.c b/src/gib_imlib.c
+--- a/src/gib_imlib.c	2026-09-16 11:34:14.000000000 -0700
++++ b/src/gib_imlib.c	2026-12-12 08:33:38.247707672 -0800
+@@ -699,11 +699,21 @@
+    gib_list_free_and_data(l);
+ }
+ 
++extern int feh_scale;
++
+ Imlib_Font
+ gib_imlib_load_font(char *name)
+ {
+    Imlib_Font fn;
++   char scaled[256];
++   char *size = strrchr(name, '/');
+ 
++   /* WigNix: "Name/size" at the desktop scale */
++   if (feh_scale > 1 && size && atoi(size + 1) > 0) {
++      snprintf(scaled, sizeof(scaled), "%.*s/%d", (int) (size - name), name,
++               atoi(size + 1) * feh_scale);
++      name = scaled;
++   }
+    if ((fn = imlib_load_font(name)))
+       return fn;
+    weprintf("couldn't load font %s, attempting to fall back to NotoSans-Medium.", name);
+diff -ruN -x '*.o' -x '*.orig' a/src/imlib.c b/src/imlib.c
+--- a/src/imlib.c	2026-09-16 11:34:14.000000000 -0700
++++ b/src/imlib.c	2026-12-12 08:33:38.246864902 -0800
+@@ -61,6 +61,7 @@
+ #endif
+ 
+ Display *disp = NULL;
++int feh_scale = 1;
+ Visual *vis = NULL;
+ Screen *scr = NULL;
+ XIC input_context = NULL;
+@@ -138,6 +139,12 @@
+ 		XSetLocaleModifiers("@im=none");
+ 	}
+ 	disp = XOpenDisplay(NULL);
++	if (disp) {
++		/* WigNix: fonts and the menu follow the desktop scale */
++		char *dpi = XGetDefault(disp, "Xft", "dpi");
++		if (dpi && atof(dpi) >= 144)
++			feh_scale = (int) (atof(dpi) / 96 + 0.5);
++	}
+ 	if (!disp)
+ 		eprintf("Can't open X display. It *is* running, yeah?");
+ 	vis = DefaultVisual(disp, DefaultScreen(disp));
+diff -ruN -x '*.o' -x '*.orig' a/src/menu.h b/src/menu.h
+--- a/src/menu.h	2026-09-16 11:34:14.000000000 -0700
++++ b/src/menu.h	2026-12-12 08:33:38.247447750 -0800
+@@ -58,24 +58,24 @@
+ #define SPANS_COMMON(x1, w1, x2, w2) \
+ (!((((x2) + (w2)) <= (x1)) || ((x2) >= ((x1) + (w1)))))
+ 
+-#define FEH_MENU_PAD_LEFT 3
+-#define FEH_MENU_PAD_RIGHT 3
+-#define FEH_MENU_PAD_TOP 3
+-#define FEH_MENU_PAD_BOTTOM 3
++#define FEH_MENU_PAD_LEFT (3 * feh_scale)
++#define FEH_MENU_PAD_RIGHT (3 * feh_scale)
++#define FEH_MENU_PAD_TOP (3 * feh_scale)
++#define FEH_MENU_PAD_BOTTOM (3 * feh_scale)
+ 
+ #define FEH_MENUITEM_PAD_LEFT 2
+ #define FEH_MENUITEM_PAD_RIGHT 2
+ #define FEH_MENUITEM_PAD_TOP 1
+ #define FEH_MENUITEM_PAD_BOTTOM 1
+ 
+-#define FEH_MENU_SEP_MAX_H 5
++#define FEH_MENU_SEP_MAX_H (5 * feh_scale)
+ 
+-#define FEH_MENU_SUBMENU_H 14
+-#define FEH_MENU_SUBMENU_W 9
++#define FEH_MENU_SUBMENU_H (14 * feh_scale)
++#define FEH_MENU_SUBMENU_W (9 * feh_scale)
+ 
+-#define FEH_MENU_TOGGLE_H 7
+-#define FEH_MENU_TOGGLE_W 7
+-#define FEH_MENU_TOGGLE_PAD 3
++#define FEH_MENU_TOGGLE_H (7 * feh_scale)
++#define FEH_MENU_TOGGLE_W (7 * feh_scale)
++#define FEH_MENU_TOGGLE_PAD (3 * feh_scale)
+ 
+ typedef feh_menu *(*menuitem_func_gen) (feh_menu * m);
+ 

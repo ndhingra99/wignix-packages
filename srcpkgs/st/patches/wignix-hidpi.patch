@@ -1,0 +1,38 @@
+WigNix: the font is given in points so it follows Xft.dpi (12px at 96
+dpi), and the border and cursor follow the desktop's whole-number scale,
+Xft.dpi / 96. At 96 dpi nothing changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/config.def.h b/config.def.h
+--- a/config.def.h	2025-08-09 06:00:58.350298234 -0700
++++ b/config.def.h	2026-12-12 08:31:30.398434399 -0800
+@@ -5,7 +5,8 @@
+  *
+  * font: see http://freedesktop.org/software/fontconfig/fontconfig-user.html
+  */
+-static char *font = "Liberation Mono:pixelsize=12:antialias=true:autohint=true";
++/* WigNix: in points, so it follows Xft.dpi (12px at 96 dpi) */
++static char *font = "Liberation Mono:size=9:antialias=true:autohint=true";
+ static int borderpx = 2;
+ 
+ /*
+diff -ruN -x '*.o' -x '*.orig' a/x.c b/x.c
+--- a/x.c	2025-08-09 06:00:58.350298234 -0700
++++ b/x.c	2026-12-12 08:31:30.399234895 -0800
+@@ -1137,6 +1137,17 @@
+ 
+ 	if (!(xw.dpy = XOpenDisplay(NULL)))
+ 		die("can't open display\n");
++
++	/* WigNix: the border and cursor follow the desktop's whole-number
++	 * scale, Xft.dpi / 96 */
++	{
++		char *v = XGetDefault(xw.dpy, "Xft", "dpi");
++		double dpi = v ? atof(v) : 0;
++		int scale = dpi >= 144 ? (int)(dpi / 96 + 0.5) : 1;
++
++		borderpx *= scale;
++		cursorthickness *= scale;
++	}
+ 	xw.scr = XDefaultScreen(xw.dpy);
+ 	xw.vis = XDefaultVisual(xw.dpy, xw.scr);
+ 

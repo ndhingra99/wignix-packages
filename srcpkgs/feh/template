@@ -1,7 +1,7 @@
 # Template file for 'feh'
 pkgname=feh
 version=3.13.1
-revision=1
+revision=2
 build_style=gnu-makefile
 make_use_env=yes
 make_build_args="exif=1 help=1 stat64=1 inotify=1"
