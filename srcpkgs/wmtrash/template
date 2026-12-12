@@ -1,7 +1,7 @@
 # Template file for 'wmtrash'
 pkgname=wmtrash
 version=0.2
-revision=1
+revision=2
 _commit=251e851a9d59d8bd0263ba1eebe08196f98f6d0b
 build_wrksrc=wmtrash
 build_style=gnu-makefile

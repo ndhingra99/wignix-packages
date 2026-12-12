@@ -1,7 +1,7 @@
 # Template file for 'wmbatteries'
 pkgname=wmbatteries
 version=0.1.6
-revision=1
+revision=2
 build_style=gnu-configure
 makedepends="libXext-devel libXpm-devel"
 short_desc="Dockapp based on wmacpiload, monitors up to 2 battery capacities"

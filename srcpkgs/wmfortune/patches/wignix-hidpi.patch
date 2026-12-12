@@ -1,0 +1,203 @@
+WigNix: follow the desktop's whole-number scale, Xft.dpi / 96: the window
+and shape are that many times larger, each frame is drawn with every pixel
+repeated (wmscale.h), and pointer coordinates are divided back before the
+callbacks see them. At 96 dpi nothing changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/dockapp.c b/dockapp.c
+--- a/dockapp.c	2001-08-31 17:23:43.000000000 -0700
++++ b/dockapp.c	2026-12-12 08:29:38.862211766 -0800
+@@ -23,6 +23,7 @@
+ 
+ 
+ #include "dockapp.h"
++#include "wmscale.h"	/* WigNix: desktop scale */
+ 
+ #include <string.h>
+ #include <X11/extensions/shape.h>
+@@ -151,8 +152,9 @@
+ 	exit(1);
+     }
+ 
++    wms_init(DADisplay);
+     DAWindow = XCreateSimpleWindow(DADisplay, DefaultRootWindow(DADisplay),
+-				    0, 0, width, height, 0, 0, 0);
++				    0, 0, width * wms_scale, height * wms_scale, 0, 0, 0);
+ 
+     DALeader = XCreateSimpleWindow(DADisplay, DefaultRootWindow(DADisplay),
+ 				    0, 0, 1, 1, 0, 0, 0);
+@@ -201,8 +203,12 @@
+ void
+ DASetShape(Pixmap shapeMask)
+ {
+-    XShapeCombineMask(DADisplay, DAWindow, ShapeBounding, 0, 0, shapeMask,
++    Pixmap big = wms_mask(DADisplay, DAWindow, shapeMask);
++
++    XShapeCombineMask(DADisplay, DAWindow, ShapeBounding, 0, 0, big,
+ 		      ShapeSet);
++    if (big != shapeMask)
++	XFreePixmap(DADisplay, big);
+     XFlush(DADisplay);
+ }
+ 
+@@ -210,6 +216,17 @@
+ void
+ DASetPixmap(Pixmap pixmap)
+ {
++    /* WigNix: the background at the desktop scale, every pixel repeated */
++    static Pixmap big;
++
++    if (wms_scale > 1) {
++	if (!big)
++	    big = XCreatePixmap(DADisplay, DAWindow, d_width * wms_scale,
++				d_height * wms_scale, DADepth);
++	wms_copy(DADisplay, pixmap, big, DefaultGC(DADisplay, DefaultScreen(DADisplay)),
++		 0, 0, d_width, d_height, 0, 0);
++	pixmap = big;
++    }
+     XSetWindowBackgroundPixmap(DADisplay, DAWindow, pixmap);
+     XClearWindow(DADisplay, DAWindow);
+     XFlush(DADisplay);
+@@ -299,20 +316,20 @@
+      case ButtonPress:
+ 	if (d_callbacks.buttonPress) {
+ 	    (*d_callbacks.buttonPress)(event->xbutton.button, event->xbutton.state,
+-				       event->xbutton.x, event->xbutton.y);
++				       event->xbutton.x / wms_scale, event->xbutton.y / wms_scale);
+ 	}
+ 	break;
+ 
+      case ButtonRelease:
+ 	if (d_callbacks.buttonRelease) {
+ 	    (*d_callbacks.buttonRelease)(event->xbutton.button, event->xbutton.state,
+-					 event->xbutton.x, event->xbutton.y);
++					 event->xbutton.x / wms_scale, event->xbutton.y / wms_scale);
+ 	}
+ 	break;
+ 
+      case MotionNotify:
+ 	if (d_callbacks.motion) {
+-	    (*d_callbacks.motion)(event->xbutton.x, event->xbutton.y);	    
++	    (*d_callbacks.motion)(event->xbutton.x / wms_scale, event->xbutton.y / wms_scale);	    
+ 	}
+ 	break;
+ 
+diff -ruN -x '*.o' -x '*.orig' a/wmscale.h b/wmscale.h
+--- a/wmscale.h	1969-12-31 16:00:00.000000000 -0800
++++ b/wmscale.h	2026-12-12 08:29:38.808592623 -0800
+@@ -0,0 +1,116 @@
++/* wmscale.h - WigNix: a 64x64 dock application at the desktop's whole-number
++ * scale, Xft.dpi / 96 (2 on a ~200 dpi panel, 1 when unset).
++ *
++ * The application keeps drawing into its unscaled pixmap. wms_copy() puts a
++ * region of it on a window with every pixel repeated wms_scale times each
++ * way, wms_mask() scales a shape bitmap the same way, and pointer
++ * coordinates are divided back by wms_scale. Whole steps keep the pixel art
++ * exact: nothing is smoothed. At scale 1 every call is the plain Xlib one. */
++#ifndef WMSCALE_H
++#define WMSCALE_H
++
++#include <X11/Xlib.h>
++#include <X11/Xutil.h>
++#include <stdlib.h>
++
++static int wms_scale = 1;
++
++static int wms_init(Display *d)
++{
++	char *v = XGetDefault(d, "Xft", "dpi");
++	double dpi = v ? atof(v) : 0;
++
++	wms_scale = dpi >= 144 ? (int)(dpi / 96 + 0.5) : 1;
++	return wms_scale;
++}
++
++/* XCopyArea(src -> dst) with the destination scaled; all arguments are in
++ * unscaled pixels. The source rectangle is clipped to the source drawable. */
++static void wms_copy(Display *d, Drawable src, Drawable dst, GC gc,
++		     int sx, int sy, int w, int h, int dx, int dy)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int sw, sh, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	unsigned long p;
++
++	if (s == 1) {
++		XCopyArea(d, src, dst, gc, sx, sy, w, h, dx, dy);
++		return;
++	}
++	if (!XGetGeometry(d, src, &r, &ui, &ui, &sw, &sh, &u, &u))
++		return;
++	if (sx < 0) { w += sx; dx -= sx; sx = 0; }
++	if (sy < 0) { h += sy; dy -= sy; sy = 0; }
++	if (sx + w > (int)sw) w = sw - sx;
++	if (sy + h > (int)sh) h = sh - sy;
++	if (w <= 0 || h <= 0)
++		return;
++	in = XGetImage(d, src, sx, sy, w, h, AllPlanes, ZPixmap);
++	if (!in)
++		return;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), in->depth, ZPixmap,
++			   0, NULL, w * s, h * s, 32, 0);
++	if (!out || !(out->data = (char *)malloc(out->bytes_per_line * h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return;
++	}
++	for (y = 0; y < h; y++)
++		for (x = 0; x < w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	XPutImage(d, dst, gc, out, 0, 0, dx * s, dy * s, w * s, h * s);
++	XDestroyImage(out);
++	XDestroyImage(in);
++}
++
++/* A new shape bitmap: mask with every bit repeated wms_scale times each way
++ * (the same pixmap at scale 1). */
++static Pixmap wms_mask(Display *d, Drawable on, Pixmap mask)
++{
++	int s = wms_scale, x, y, i, j;
++	unsigned int w, h, u;
++	int ui;
++	Window r;
++	XImage *in, *out;
++	Pixmap pm;
++	GC gc;
++	unsigned long p;
++
++	if (s == 1 || mask == None || !XGetGeometry(d, mask, &r, &ui, &ui, &w, &h, &u, &u))
++		return mask;
++	in = XGetImage(d, mask, 0, 0, w, h, 1, ZPixmap);
++	if (!in)
++		return mask;
++	out = XCreateImage(d, DefaultVisual(d, DefaultScreen(d)), 1, ZPixmap,
++			   0, NULL, w * s, h * s, 8, 0);
++	if (!out || !(out->data = (char *)calloc(out->bytes_per_line, h * s))) {
++		if (out)
++			XDestroyImage(out);
++		XDestroyImage(in);
++		return mask;
++	}
++	for (y = 0; y < (int)h; y++)
++		for (x = 0; x < (int)w; x++) {
++			p = XGetPixel(in, x, y);
++			for (j = 0; j < s; j++)
++				for (i = 0; i < s; i++)
++					XPutPixel(out, x * s + i, y * s + j, p);
++		}
++	pm = XCreatePixmap(d, on, w * s, h * s, 1);
++	gc = XCreateGC(d, pm, 0, NULL);
++	XPutImage(d, pm, gc, out, 0, 0, 0, 0, w * s, h * s);
++	XFreeGC(d, gc);
++	XDestroyImage(out);
++	XDestroyImage(in);
++	return pm;
++}
++
++#endif
