@@ -187,6 +187,11 @@ if [ "$_have_intel" ]; then
 	_gallium_drivers+=",crocus"
 	# transitional dummy packages
 	subpackages+=" mesa-intel-dri"
+	# iris and anv build their kernels with mesa-clc, which needs these;
+	# upstream gets them from the OpenCL block, enabled only by AMD.
+	hostmakedepends+=" clang${_llvmver}"
+	makedepends+=" clang${_llvmver} mesa-libclc
+	 SPIRV-LLVM-Translator${_llvmver}-devel SPIRV-Tools-devel"
 
 fi
 
