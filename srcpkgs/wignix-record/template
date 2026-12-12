@@ -1,7 +1,7 @@
 # Template file for 'wignix-record'
 pkgname=wignix-record
 version=1
-revision=4
+revision=5
 build_style=qmake
 hostmakedepends="qt5-qmake qt5-host-tools"
 makedepends="qt5-devel"
@@ -10,7 +10,7 @@ short_desc="Record a part of the screen with the system's audio (Shift+Print)"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT"
 homepage="https://github.com/ndhingra99/wignix-record"
-_commit=3f8dfc73e674e835ddbc559a7a639a1b8be1a11a
+_commit=ac232aa6327c8e6e09e1bc3b042eb9c5c5efa6ab
 distfiles="https://github.com/ndhingra99/wignix-record/archive/${_commit}.tar.gz"
-checksum=e8d62bc103838c806c5ca95b496c894b5defb36bfa7a87dddefaa0c85cb9738d
+checksum=b6874e147871b569934c7abff9b45b020693e0a1ea1460d1ee3c85350a0a2885
 nocross=yes
