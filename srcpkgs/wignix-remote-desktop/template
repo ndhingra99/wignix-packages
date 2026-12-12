@@ -2,7 +2,7 @@
 pkgname=wignix-remote-desktop
 version=1
 revision=2
-_commit=d1823ee441670f05adeda06e98efdbae1f032e66
+_commit=ea790819162438216be465c790e7fade7108683f
 build_style=gnu-makefile
 hostmakedepends="pkg-config"
 makedepends="ffmpeg6-devel libX11-devel libXext-devel libXv-devel"
@@ -11,7 +11,7 @@ maintainer="Neel Dhingra <git@wignix.net>"
 license="MIT"
 homepage="https://github.com/ndhingra99/wignix-remote-desktop"
 distfiles="https://github.com/ndhingra99/wignix-remote-desktop/archive/${_commit}.tar.gz"
-checksum=1c9f9a247f6dc21d56cdba8039047d4880393e0459856d32e9bbebf34ae146f3
+checksum=89121f2ddeb390e6c978adca6d9eef15c3cbb471819411f7b4e941cd108c88f5
 
 post_install() {
 	vdoc README.md
