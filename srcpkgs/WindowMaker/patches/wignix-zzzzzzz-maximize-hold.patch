@@ -1,0 +1,299 @@
+WigNix: Maximus grows up to the visible windows below it; holding the
+titlebar button fills the whole screen.
+
+Maximus is bounded only by the windows stacked below the maximized window
+that can be seen, walked down the stacking order: windows above it are no
+obstacles (it grows under them), and a window wholly covered by the windows
+above it, the maximized window included, is grown over. Before, every mapped
+window counted, in the order they were last used.
+
+Holding the left titlebar button down for 2.5 seconds, still over the
+button, maximizes to the whole usable area over every window (MAX_WHOLE, a
+hint that skips the Maximus geometry); the release then does nothing more,
+and a click afterwards restores the geometry from before either maximize.
+
+
+diff --git a/src/actions.c b/src/actions.c
+index 3048c2dd..7b78d434 100644
+--- a/src/actions.c
++++ b/src/actions.c
+@@ -365,7 +365,7 @@ void wMaximizeWindow(WWindow *wwin, int directions, int head)
+ 	unsigned int maximus_height = 0;
+ 	WArea usableArea, totalArea;
+ 	Bool has_border = 1;
+-	Bool fill_free;
++	Bool fill_free, whole;
+ 	int adj_size;
+ 	WScreen *scr = wwin->screen_ptr;
+ 
+@@ -399,10 +399,12 @@ void wMaximizeWindow(WWindow *wwin, int directions, int head)
+ 
+ 	usableArea = wGetUsableAreaForHead(scr, head, &totalArea, True);
+ 
++	whole = (directions & MAX_WHOLE) != 0;
++
+ 	/* Only save directions, not kbd or xinerama hints */
+ 	directions &= (MAX_HORIZONTAL | MAX_VERTICAL | MAX_LEFTHALF | MAX_RIGHTHALF | MAX_TOPHALF | MAX_BOTTOMHALF | MAX_MAXIMUS | MAX_CENTRAL);
+ 
+-	fill_free = directions == (MAX_HORIZONTAL | MAX_VERTICAL) && !WFLAGP(wwin, full_maximize);
++	fill_free = directions == (MAX_HORIZONTAL | MAX_VERTICAL) && !WFLAGP(wwin, full_maximize) && !whole;
+ 
+ 	if (WFLAGP(wwin, full_maximize))
+ 		usableArea = totalArea;
+@@ -844,11 +846,55 @@ static Bool is_obstruction(WWindow *wwin, WWindow *tmp)
+ 	return True;
+ }
+ 
++/*
++ * WigNix: the windows Maximus grows up to, in 'obs': the ones stacked below
++ * wwin that can be seen, that is not wholly covered by the windows above
++ * them. The stack is walked from the top down. Windows above wwin are not
++ * obstacles (wwin grows under them) but they, and wwin itself at 'self', do
++ * hide what lies below them. Returns how many were stored.
++ */
++static int visible_below(WWindow *wwin, const win_coords *self, win_coords *obs)
++{
++	WScreen *scr = wwin->screen_ptr;
++	Region covered = XCreateRegion();
++	WMBagIterator iter;
++	WCoreWindow *core;
++	Bool below = False;
++	int count = 0;
++
++	WM_ETARETI_BAG(scr->stacking_list, core, iter) {
++		for (; core; core = core->stacking->under) {
++			WWindow *tmp = wWindowFor(core->window);
++			win_coords c;
++			XRectangle r;
++
++			if (tmp == wwin) {
++				c = *self;
++				below = True;
++			} else if (!tmp || !is_obstruction(wwin, tmp)) {
++				continue;
++			} else {
++				set_window_coords(tmp, &c);
++			}
++			r.x = c.left;
++			r.y = c.top;
++			r.width = c.right - c.left;
++			r.height = c.bottom - c.top;
++			if (tmp != wwin && below && count < scr->window_count
++			    && XRectInRegion(covered, r.x, r.y, r.width, r.height) != RectangleIn)
++				obs[count++] = c;
++			XUnionRectWithRegion(&r, covered, covered);
++		}
++	}
++	XDestroyRegion(covered);
++	return count;
++}
++
+ /*
+  * Maximus: tiled maximization (maximize without overlapping other windows)
+  *
+  * WigNix: the window 'orig' grows into the free space around it, bounded by
+- * the usable area and by the windows 'obs' around it; a window touching an
++ * the usable area and by the visible windows below it ('obs', visible_below); a window touching an
+  * edge bounds it there. A window already overlapping 'orig' is first cleared
+  * by pulling in the edge of 'orig' that loses the fewest pixels, as long as
+  * at least half of the window's width or height stays. When no edge can be
+@@ -861,7 +907,6 @@ static void find_Maximus_geometry(WWindow *wwin, WArea usableArea, int *new_x, i
+ 				  unsigned int *new_width, unsigned int *new_height)
+ {
+ 	WScreen *scr = wwin->screen_ptr;
+-	WWindow *tmp;
+ 	int bd = frame_border(wwin);
+ 	int deco = wwin->frame->top_width + wwin->frame->bottom_width;
+ 	int count = 0, i;
+@@ -886,15 +931,11 @@ static void find_Maximus_geometry(WWindow *wwin, WArea usableArea, int *new_x, i
+ 	orig_w = orig.right - orig.left;
+ 	orig_h = orig.bottom - orig.top;
+ 
+-	for (tmp = scr->focused_window; tmp; tmp = tmp->prev)
+-		if (is_obstruction(wwin, tmp))
+-			count++;
+-	obs = wmalloc(sizeof(win_coords) * (count + 1));
+-	ignored = wmalloc(sizeof(Bool) * (count + 1));
+-	count = 0;
+-	for (tmp = scr->focused_window; tmp; tmp = tmp->prev)
+-		if (is_obstruction(wwin, tmp))
+-			set_window_coords(tmp, &obs[count++]);
++	/* WigNix: only the visible windows below, in stacking order (not every
++	 * window, in the order they were last used) */
++	obs = wmalloc(sizeof(win_coords) * (scr->window_count + 1));
++	ignored = wmalloc(sizeof(Bool) * (scr->window_count + 1));
++	count = visible_below(wwin, &orig, obs);
+ 
+ 	/* clear the windows that already overlap */
+ 	for (i = 0; i < count; i++) {
+diff --git a/src/actions.h b/src/actions.h
+index 5320ff56..d67c6da6 100644
+--- a/src/actions.h
++++ b/src/actions.h
+@@ -33,6 +33,9 @@
+ #define MAX_CENTRAL	       (1 << 7)
+ #define MAX_IGNORE_XINERAMA    (1 << 8)
+ #define MAX_KEYBOARD           (1 << 9)
++/* WigNix: a hint, not a state: a full maximize to the whole usable area,
++ * without the Maximus geometry (the titlebar button held down) */
++#define MAX_WHOLE              (1 << 10)
+ 
+ #define SAVE_GEOMETRY_X        (1 << 0)
+ #define SAVE_GEOMETRY_Y        (1 << 1)
+diff --git a/src/framewin.c b/src/framewin.c
+index e0cd6f59..121257d3 100644
+--- a/src/framewin.c
++++ b/src/framewin.c
+@@ -28,6 +28,8 @@
+ 
+ #include <stdlib.h>
+ #include <string.h>
++#include <sys/select.h>
++#include <sys/time.h>
+ 
+ #include <wraster.h>
+ 
+@@ -1431,6 +1433,35 @@ static void resizebarMouseDown(WObjDescriptor * desc, XEvent * event)
+ 		(*fwin->on_mousedown_resizebar) (resizebar, fwin->child, event);
+ }
+ 
++/* WigNix: how long the left titlebar button is held down for its hold
++ * action (on_hold_left) instead of its click */
++#define WIGNIX_HOLD_MS 2500
++
++static long msSince(const struct timeval *start)
++{
++	struct timeval now;
++
++	gettimeofday(&now, NULL);
++	return (now.tv_sec - start->tv_sec) * 1000 + (now.tv_usec - start->tv_usec) / 1000;
++}
++
++/* The next event of the button loop, or False when none came within ms. */
++static Bool nextButtonEvent(long mask, XEvent *ev, long ms)
++{
++	struct timeval tv;
++	fd_set fds;
++
++	if (XCheckMaskEvent(dpy, mask, ev))
++		return True;
++	XFlush(dpy);
++	FD_ZERO(&fds);
++	FD_SET(ConnectionNumber(dpy), &fds);
++	tv.tv_sec = ms / 1000;
++	tv.tv_usec = (ms % 1000) * 1000;
++	select(ConnectionNumber(dpy) + 1, &fds, NULL, NULL, &tv);
++	return XCheckMaskEvent(dpy, mask, ev);
++}
++
+ static void buttonMouseDown(WObjDescriptor * desc, XEvent * event)
+ {
+ 	WFrameWindow *fwin = desc->parent;
+@@ -1441,6 +1472,15 @@ static void buttonMouseDown(WObjDescriptor * desc, XEvent * event)
+ 	WTexture *texture;
+ 	unsigned long pixel;
+ 	int clickButton = event->xbutton.button;
++	const long mask = LeaveWindowMask | EnterWindowMask | ButtonReleaseMask
++		| ButtonPressMask | ExposureMask;
++	/* a plain left-button press on the left button can be a hold */
++	Bool hold = button == fwin->left_button && fwin->on_hold_left
++		&& clickButton == Button1 && !(event->xbutton.state & w_global.shortcut.modifiers_mask);
++	Bool held = False;
++	struct timeval pressed;
++
++	gettimeofday(&pressed, NULL);
+ 
+ 	if (IsDoubleClick(fwin->core->screen_ptr, event)) {
+ 		if (button == fwin->right_button && fwin->on_dblclick_right)
+@@ -1467,8 +1507,24 @@ static void buttonMouseDown(WObjDescriptor * desc, XEvent * event)
+ 	paintButton(button, texture, pixel, image, True);
+ 
+ 	while (!done) {
+-		WMMaskEvent(dpy, LeaveWindowMask | EnterWindowMask | ButtonReleaseMask
+-			    | ButtonPressMask | ExposureMask, &ev);
++		if (hold) {
++			long left = WIGNIX_HOLD_MS - msSince(&pressed);
++
++			if (left <= 0) {
++				/* held long enough over the button: the hold action,
++				 * and the release afterwards does nothing more */
++				hold = False;
++				if (execute) {
++					held = True;
++					paintButton(button, texture, pixel, image, False);
++					(*fwin->on_hold_left) (button, fwin->child, event);
++				}
++				continue;
++			}
++			if (!nextButtonEvent(mask, &ev, left))
++				continue;
++		} else
++			WMMaskEvent(dpy, mask, &ev);
+ 		switch (ev.type) {
+ 		case LeaveNotify:
+ 			execute = 0;
+@@ -1493,6 +1549,8 @@ static void buttonMouseDown(WObjDescriptor * desc, XEvent * event)
+ 		}
+ 	}
+ 	paintButton(button, texture, pixel, image, False);
++	if (held)
++		return;
+ 
+ 	if (execute) {
+ 		if (button == fwin->left_button) {
+diff --git a/src/framewin.h b/src/framewin.h
+index e5d8fb62..8c18d922 100644
+--- a/src/framewin.h
++++ b/src/framewin.h
+@@ -99,6 +99,8 @@ typedef struct WFrameWindow {
+ 
+     /* callbacks */
+     void (*on_click_left)(WCoreWindow *sender, void *data, XEvent *event);
++    /* WigNix: the left button held down (WIGNIX_HOLD_MS) instead of clicked */
++    void (*on_hold_left)(WCoreWindow *sender, void *data, XEvent *event);
+ #ifdef XKB_BUTTON_HINT
+     void (*on_click_language)(WCoreWindow *sender, void *data, XEvent *event);
+ #endif
+diff --git a/src/window.c b/src/window.c
+index 51cb0e54..1253da86 100644
+--- a/src/window.c
++++ b/src/window.c
+@@ -91,6 +91,7 @@ static void windowCloseDblClick(WCoreWindow *sender, void *data, XEvent *event);
+ 
+ /* iconify button */
+ static void windowIconifyClick(WCoreWindow *sender, void *data, XEvent *event);
++static void windowMaximizeHold(WCoreWindow *sender, void *data, XEvent *event);
+ 
+ #ifdef XKB_BUTTON_HINT
+ static void windowLanguageClick(WCoreWindow *sender, void *data, XEvent *event);
+@@ -1204,6 +1205,7 @@ WWindow *wManageWindow(WScreen *scr, Window window)
+ 
+ 	wwin->frame->child = wwin;
+ 	wwin->frame->on_click_left = windowIconifyClick;
++	wwin->frame->on_hold_left = windowMaximizeHold;
+ 
+ #ifdef XKB_BUTTON_HINT
+ 	if (wPreferences.modelock)
+@@ -3074,6 +3076,22 @@ static void windowLanguageClick(WCoreWindow *sender, void *data, XEvent *event)
+ }
+ #endif
+ 
++/* WigNix: the left titlebar button held down for 2.5 seconds maximizes to
++ * the whole usable area, over every window, instead of into the free space
++ * around the window. A maximized window gets the same, and a click restores
++ * its geometry from before either maximize. */
++static void windowMaximizeHold(WCoreWindow *sender, void *data, XEvent *event)
++{
++	WWindow *wwin = data;
++
++	(void) sender;
++	(void) event;
++
++	CloseWindowMenu(wwin->screen_ptr);
++	if (IS_RESIZABLE(wwin))
++		wMaximizeWindow(wwin, MAX_VERTICAL | MAX_HORIZONTAL | MAX_WHOLE, wGetHeadForWindow(wwin));
++}
++
+ static void windowIconifyClick(WCoreWindow *sender, void *data, XEvent *event)
+ {
+ 	WWindow *wwin = data;
