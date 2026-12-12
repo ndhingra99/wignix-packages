@@ -1,0 +1,16 @@
+#!/bin/sh
+# Prints the desktop's whole-number scale: /etc/wignix/scale if set, else
+# from the primary output's real size (the X screen's own mm are a fake 96 dpi):
+# 1 below 168 dpi, 2 below 264, then 3.
+[ -r /etc/wignix/scale ] && exec cat /etc/wignix/scale
+xrandr --query 2>/dev/null | awk '
+	/ connected/ && (!found || / primary /) {
+		for (i = 1; i <= NF; i++) {
+			if ($i ~ /^[0-9]+x[0-9]+\+/) { split($i, g, /[x+]/); px = g[1] }
+			if ($i ~ /^[0-9]+mm$/ && !mm) mm = $i + 0
+		}
+		if (px && mm) { dpi = px * 25.4 / mm; found = 1 }
+		if (/ primary /) exit
+		mm = 0
+	}
+	END { print (!found || dpi < 168) ? 1 : (dpi < 264) ? 2 : 3 }'

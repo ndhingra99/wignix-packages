@@ -1,0 +1,25 @@
+# Sourced by ~/.xinitrc before any client starts. At a scale above 1 it
+# publishes Xft.dpi (96 per step) in the X resources and over XSETTINGS:
+# every toolkit and the WigNix-patched applications size themselves from it.
+# GTK gets the whole-number scale itself, with its text kept at 96 dpi so
+# it is not scaled twice. At 1 nothing changes.
+WIGNIX_SCALE=$(wignix-scale)
+if [ "$WIGNIX_SCALE" -gt 1 ] 2>/dev/null; then
+	printf 'Xft.dpi: %d\nXcursor.size: %d\n' $((96 * WIGNIX_SCALE)) \
+		$((24 * WIGNIX_SCALE)) | xrdb -merge
+	_s() { echo $(($1 * WIGNIX_SCALE)),$(($1 * WIGNIX_SCALE)); }
+	_conf=${XDG_RUNTIME_DIR:-$HOME/.cache}/xsettingsd.conf
+	mkdir -p "${_conf%/*}"
+	cat > "$_conf" <<-EOF
+	Xft/DPI $((96 * WIGNIX_SCALE * 1024))
+	Gdk/WindowScalingFactor $WIGNIX_SCALE
+	Gdk/UnscaledDPI $((96 * 1024))
+	Gtk/CursorThemeSize $((24 * WIGNIX_SCALE))
+	Gtk/IconSizes "gtk-menu=$(_s 16):gtk-button=$(_s 20):gtk-small-toolbar=$(_s 18):gtk-large-toolbar=$(_s 24):gtk-dnd=$(_s 32):gtk-dialog=$(_s 48)"
+	EOF
+	xsettingsd -c "$_conf" >/dev/null 2>&1 &
+	# Qt5 scales from Xft.dpi only when asked to; Qt6 always does.
+	export QT_ENABLE_HIGHDPI_SCALING=1
+	unset -f _s
+	unset _conf
+fi

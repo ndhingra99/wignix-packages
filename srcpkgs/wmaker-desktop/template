@@ -1,7 +1,7 @@
 # Template file for 'wmaker-desktop'
 pkgname=wmaker-desktop
 version=1
-revision=8
+revision=9
 # Empty folders every new user (the live wig too) starts with; the screen
 # recorder writes into Videos/ScreenCaptures. (An empty directory does not
 # survive packaging, so they are made at install time.)
@@ -12,7 +12,8 @@ make_dirs="/etc/skel/Videos/ScreenCaptures 0755 root root
 # applications on its root menu. Window Maker itself owns the WM defaults.
 depends="WindowMaker pcmanfm rxvt-unicode feh mpv greybird-themes gtk-engine-murrine
  gnome-icon-theme adwaita-icon-theme qt5ct qt6ct
- udisks2 polkit gvfs gvfs-smb gvfs-mtp gvfs-afc"
+ udisks2 polkit gvfs gvfs-smb gvfs-mtp gvfs-afc
+ xsettingsd xrdb xrandr"
 short_desc="Window Maker desktop: pcmanfm, urxvt, browser and matching GTK/Qt theming"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="Public Domain"
@@ -51,4 +52,8 @@ do_install() {
 	# xscreensaver as set up on the T60: one hack (headroom), 15 min timeout, lock
 	# after 5 min; every new user (and root, through the installer) starts from it.
 	vinstall ${FILESDIR}/xscreensaver 644 etc/skel .xscreensaver
+	# Desktop scale (2 on a ~200 dpi panel): wignix-scale picks it, and
+	# ~/.xinitrc sources scale-session to publish it as Xft.dpi/XSETTINGS.
+	vbin ${FILESDIR}/wignix-scale
+	vinstall ${FILESDIR}/scale-session 644 usr/lib/wignix
 }

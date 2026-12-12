@@ -1,7 +1,8 @@
 ! System-wide X resources, merged by /etc/skel/.xinitrc before ~/.Xresources.
-! urxvt: Terminus (terminus-font) with DejaVu Sans Mono fallback.
-Rxvt.font: xft:Terminus:pixelsize=16,xft:DejaVu Sans Mono:pixelsize=15
-URxvt.boldFont: xft:Terminus:bold:pixelsize=16
+! urxvt: Terminus (terminus-font) with DejaVu Sans Mono fallback, in points so
+! they follow Xft.dpi: 16px at 96 dpi, 32px at the 2x scale's 192.
+Rxvt.font: xft:Terminus:size=12,xft:DejaVu Sans Mono:size=11.25
+URxvt.boldFont: xft:Terminus:bold:size=12
 Rxvt.background: black
 Rxvt.foreground: orange
 URxvt.iso14755:    false
