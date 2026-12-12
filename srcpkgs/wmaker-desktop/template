@@ -1,7 +1,7 @@
 # Template file for 'wmaker-desktop'
 pkgname=wmaker-desktop
 version=1
-revision=9
+revision=10
 # Empty folders every new user (the live wig too) starts with; the screen
 # recorder writes into Videos/ScreenCaptures. (An empty directory does not
 # survive packaging, so they are made at install time.)
