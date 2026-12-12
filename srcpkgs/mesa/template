@@ -185,6 +185,11 @@ if [ "$_have_intel" ]; then
 	subpackages+=" mesa-vulkan-intel"
 	# transitional dummy packages
 	subpackages+=" mesa-intel-dri"
+	# iris and anv build their kernels with mesa-clc, which needs these;
+	# upstream gets them from the OpenCL block, enabled only by AMD.
+	hostmakedepends+=" clang${_llvmver}"
+	makedepends+=" clang${_llvmver} mesa-libclc
+	 SPIRV-LLVM-Translator${_llvmver}-devel SPIRV-Tools-devel"
 
 	case "$XBPS_TARGET_MACHINE" in
 	x86_64*) configure_args+=" -Dintel-rt=enabled" ;;
