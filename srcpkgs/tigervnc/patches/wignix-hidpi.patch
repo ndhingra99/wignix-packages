@@ -1,0 +1,184 @@
+WigNix: the viewer's dialogs follow the desktop's whole-number scale,
+Xft.dpi / 96: FLTK's text size, the layout margins and heights, and the
+dialogs' fixed widths. The remote screen is still drawn 1:1, in its own
+pixels (the viewer composites it straight onto the window, so FLTK 1.4's
+own scaling would misplace it). At 96 dpi nothing changes.
+
+diff -ruN -x '*.o' -x '*.orig' a/vncviewer/OptionsDialog.cxx b/vncviewer/OptionsDialog.cxx
+--- a/vncviewer/OptionsDialog.cxx	2026-03-26 02:21:13.000000000 -0700
++++ b/vncviewer/OptionsDialog.cxx	2026-12-12 08:35:18.896037124 -0800
+@@ -67,7 +67,7 @@
+ static std::set<OptionsDialog *> instances;
+ 
+ OptionsDialog::OptionsDialog()
+-  : Fl_Window(580, 420, _("TigerVNC options"))
++  : Fl_Window(580 * ui_scale, 420 * ui_scale, _("TigerVNC options"))
+ {
+   int x, y;
+   Fl_Navigation *navigation;
+@@ -86,7 +86,7 @@
+   {
+     int tx, ty, tw, th;
+ 
+-    navigation->client_area(tx, ty, tw, th, 150);
++    navigation->client_area(tx, ty, tw, th, 150 * ui_scale);
+ 
+     createCompressionPage(tx, ty, tw, th);
+     createSecurityPage(tx, ty, tw, th);
+@@ -929,7 +929,7 @@
+     ty += CHECK_HEIGHT + TIGHT_MARGIN;
+ 
+     /* Cursor type */
+-    cursorTypeChoice = new Fl_Choice(LBLLEFT(tx, ty, 150, CHOICE_HEIGHT, _("Cursor type")));
++    cursorTypeChoice = new Fl_Choice(LBLLEFT(tx, ty, 150 * ui_scale, CHOICE_HEIGHT, _("Cursor type")));
+ 
+     fltk_menu_add(cursorTypeChoice, _("Dot"), 0, nullptr, nullptr, 0);
+     fltk_menu_add(cursorTypeChoice, _("System"), 0, nullptr, nullptr, 0);
+@@ -1164,8 +1164,8 @@
+ 
+     monitorArrangement = new Fl_Monitor_Arrangement(
+                               tx + INDENT, ty,
+-                              width - INDENT, 150);
+-    ty += 150 + TIGHT_MARGIN;
++                              width - INDENT, 150 * ui_scale);
++    ty += 150 * ui_scale + TIGHT_MARGIN;
+   }
+   ty -= TIGHT_MARGIN;
+ 
+diff -ruN -x '*.o' -x '*.orig' a/vncviewer/ServerDialog.cxx b/vncviewer/ServerDialog.cxx
+--- a/vncviewer/ServerDialog.cxx	2026-03-26 02:21:13.000000000 -0700
++++ b/vncviewer/ServerDialog.cxx	2026-12-12 08:35:18.896589627 -0800
+@@ -61,7 +61,7 @@
+ const char* SERVER_HISTORY="tigervnc.history";
+ 
+ ServerDialog::ServerDialog()
+-  : Fl_Window(450, 0, "TigerVNC")
++  : Fl_Window(450 * ui_scale, 0, "TigerVNC")
+ {
+   int x, y, x2;
+   Fl_Button *button;
+diff -ruN -x '*.o' -x '*.orig' a/vncviewer/UserDialog.cxx b/vncviewer/UserDialog.cxx
+--- a/vncviewer/UserDialog.cxx	2026-03-26 02:21:13.000000000 -0700
++++ b/vncviewer/UserDialog.cxx	2026-12-12 08:35:21.969953955 -0800
+@@ -147,7 +147,7 @@
+ 
+   int x, y;
+ 
+-  win = new Fl_Window(410, 0, _("VNC authentication"));
++  win = new Fl_Window(410 * ui_scale, 0, _("VNC authentication"));
+   win->callback(button_cb, 1);
+ 
+   banner = new Fl_Box(0, 0, win->w(), 20);
+@@ -167,10 +167,10 @@
+   y = banner->h() + OUTER_MARGIN;
+ 
+   /* Mimic a fl_ask() box */
+-  icon = new Fl_Box(x, y, 50, 50, "?");
++  icon = new Fl_Box(x, y, 50 * ui_scale, 50 * ui_scale, "?");
+   icon->box(FL_UP_BOX);
+   icon->labelfont(FL_TIMES_BOLD);
+-  icon->labelsize(34);
++  icon->labelsize(34 * ui_scale);
+   icon->color(FL_WHITE);
+   icon->labelcolor(FL_BLUE);
+ 
+diff -ruN -x '*.o' -x '*.orig' a/vncviewer/fltk/layout.h b/vncviewer/fltk/layout.h
+--- a/vncviewer/fltk/layout.h	2026-03-26 02:21:13.000000000 -0700
++++ b/vncviewer/fltk/layout.h	2026-12-12 08:35:03.971979721 -0800
+@@ -24,6 +24,9 @@
+ #ifndef __FLTK_LAYOUT_H__
+ #define __FLTK_LAYOUT_H__
+ 
++// WigNix: the desktop's whole-number scale (fltk/theme.cxx)
++extern int ui_scale;
++
+ #include <FL/Fl_Choice.H>
+ #include <FL/fl_draw.H>
+ 
+@@ -56,28 +59,28 @@
+ 
+ /**** MARGINS ****/
+ 
+-#define OUTER_MARGIN            15
+-#define INNER_MARGIN            10
++#define OUTER_MARGIN            (15 * ui_scale)
++#define INNER_MARGIN            (10 * ui_scale)
+ 
+ /* Tighter grouping of related fields */
+-#define TIGHT_MARGIN            5
++#define TIGHT_MARGIN            (5 * ui_scale)
+ 
+ /**** ADJUSTMENTS ****/
+-#define INDENT                  10
++#define INDENT                  (10 * ui_scale)
+ 
+ /**** FLTK WIDGETS ****/
+ 
+ /* Fl_Input */
+ #define INPUT_LABEL_OFFSET      FL_NORMAL_SIZE
+-#define INPUT_HEIGHT            25
++#define INPUT_HEIGHT            (25 * ui_scale)
+ 
+ /* Fl_Button */
+-#define BUTTON_WIDTH            115
+-#define BUTTON_HEIGHT           27
++#define BUTTON_WIDTH            (115 * ui_scale)
++#define BUTTON_HEIGHT           (27 * ui_scale)
+ 
+ /* Fl_Round_Button (padding + focus draw bug) */
+-#define RADIO_MIN_WIDTH         (FL_NORMAL_SIZE + 4 + 1)
+-#define RADIO_HEIGHT            (FL_NORMAL_SIZE + 4 + 1)
++#define RADIO_MIN_WIDTH         (FL_NORMAL_SIZE + 5 * ui_scale)
++#define RADIO_HEIGHT            (FL_NORMAL_SIZE + 5 * ui_scale)
+ 
+ /* Fl_Check_Button */
+ #define CHECK_MIN_WIDTH         RADIO_MIN_WIDTH
+@@ -93,7 +96,7 @@
+ /**** HELPERS FOR DYNAMIC TEXT ****/
+ 
+ /* Extra space to add after any text line */
+-#define TEXT_PADDING            2
++#define TEXT_PADDING            (2 * ui_scale)
+ 
+ /* Use this when the text extends to the right (e.g. checkboxes) */
+ #define LBLRIGHT(x, y, w, h, str) \
+diff -ruN -x '*.o' -x '*.orig' a/vncviewer/fltk/theme.cxx b/vncviewer/fltk/theme.cxx
+--- a/vncviewer/fltk/theme.cxx	2026-03-26 02:21:13.000000000 -0700
++++ b/vncviewer/fltk/theme.cxx	2026-12-12 08:35:03.945068438 -0800
+@@ -42,6 +42,14 @@
+ 
+ #include "theme.h"
+ 
++#if !defined(WIN32) && !defined(__APPLE__)
++#include <stdlib.h>
++#include <X11/Xlib.h>
++#endif
++
++// WigNix: the desktop's whole-number scale, Xft.dpi / 96 (layout.h)
++int ui_scale = 1;
++
+ const int RADIUS = 4;
+ 
+ /*
+@@ -224,8 +232,20 @@
+   static char font_name[256];
+ #endif
+ 
++#if !defined(WIN32) && !defined(__APPLE__)
++  // WigNix: the dialogs follow the desktop's whole-number scale. Read on a
++  // connection of its own: FLTK opens its display later, after the options.
++  if (Display *dpy = XOpenDisplay(nullptr)) {
++    const char *v = XGetDefault(dpy, "Xft", "dpi");
++    double dpi = v ? atof(v) : 0;
++    if (dpi >= 144)
++      ui_scale = (int)(dpi / 96 + 0.5);
++    XCloseDisplay(dpy);
++  }
++#endif
++
+   // Basic text size (10pt @ 96 dpi => 13px)
+-  FL_NORMAL_SIZE = 13;
++  FL_NORMAL_SIZE = 13 * ui_scale;
+ 
+   // Modern colors based on the default appearance of Windows 11,
+   // macOS 12 and GNOME 41
