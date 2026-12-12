@@ -1,0 +1,712 @@
+WigNix: the desktop follows a whole-number scale, Xft.dpi / 96 (wignix-scale
+publishes it: 2 on the X1 Nano). WINGs opens every pixel-sized font at that
+many times its size (WMDisplayScale; the font's name and cache key stay as
+given, so derived fonts are not scaled twice). Window Maker multiplies its
+fixed sizes by it: titlebar padding and button gaps, resize bar, menu
+padding and indicators, frame border, balloons, icon size (64 per step),
+the switch panel and mini previews, and the dots under application icons.
+The built-in button and indicator bitmaps are drawn at that size with every
+pixel repeated, so they stay sharp. A dock application is centred in its
+tile with signed arithmetic, and again when the tile shrinks. At 96 dpi
+nothing changes.
+
+
+diff --git a/WINGs/WINGs/WINGs.h b/WINGs/WINGs/WINGs.h
+index b6192bdb..7e37bdf7 100644
+--- a/WINGs/WINGs/WINGs.h
++++ b/WINGs/WINGs/WINGs.h
+@@ -809,6 +809,9 @@ WMFont* WMSystemFontOfSize(WMScreen *scrPtr, int size);
+ 
+ WMFont* WMBoldSystemFontOfSize(WMScreen *scrPtr, int size);
+ 
++/* WigNix: the desktop's whole-number scale, Xft.dpi / 96 (1 if unset). */
++int WMDisplayScale(Display *dpy);
++
+ void WMDrawString(WMScreen *scr, Drawable d, WMColor *color, WMFont *font,
+                   int x, int y, const char *text, int length);
+ 
+diff --git a/WINGs/wfont.c b/WINGs/wfont.c
+index 999aaa44..cd9b5076 100644
+--- a/WINGs/wfont.c
++++ b/WINGs/wfont.c
+@@ -121,11 +121,54 @@ static char *makeFontOfSize(const char *font, int size, const char *fallback)
+ 	return result;
+ }
+ 
++int WMDisplayScale(Display *dpy)
++{
++	static int scale;
++	char *value, *end;
++	double dpi;
++
++	if (scale)
++		return scale;
++	scale = 1;
++	value = XGetDefault(dpy, "Xft", "dpi");
++	if (value) {
++		dpi = strtod(value, &end);
++		if (end != value && dpi >= 144)
++			scale = (int)(dpi / 96 + 0.5);
++	}
++	return scale;
++}
++
++/* WigNix: pixel sizes follow the desktop scale; point sizes already
++ * follow Xft.dpi. Only the font Xft opens is scaled: the name kept (and
++ * the cache key) stays as given, so a font derived from it is not scaled
++ * twice. */
++static char *scaledFontName(Display *dpy, const char *fname)
++{
++	FcPattern *pattern;
++	double size;
++	char *result;
++	int scale = WMDisplayScale(dpy);
++
++	if (scale == 1)
++		return strdup(fname);
++	pattern = FcNameParse((const FcChar8 *) fname);
++	if (!pattern)
++		return strdup(fname);
++	if (FcPatternGetDouble(pattern, FC_PIXEL_SIZE, 0, &size) == FcResultMatch) {
++		FcPatternDel(pattern, FC_PIXEL_SIZE);
++		FcPatternAddDouble(pattern, FC_PIXEL_SIZE, size * scale);
++	}
++	result = (char *)FcNameUnparse(pattern);
++	FcPatternDestroy(pattern);
++	return result;
++}
++
+ WMFont *WMCreateFont(WMScreen * scrPtr, const char *fontName)
+ {
+ 	Display *display = scrPtr->display;
+ 	WMFont *font;
+-	char *fname;
++	char *fname, *xftname;
+ #ifdef USE_PANGO
+ 	PangoFontMap *fontmap;
+ 	PangoContext *context;
+@@ -156,8 +199,10 @@ WMFont *WMCreateFont(WMScreen * scrPtr, const char *fontName)
+ 
+ 	font->screen = scrPtr;
+ 
+-	font->font = XftFontOpenName(display, scrPtr->screen, fname);
++	xftname = scaledFontName(display, fname);
++	font->font = XftFontOpenName(display, scrPtr->screen, xftname);
+ 	if (!font->font) {
++		free(xftname);
+ 		wfree(font);
+ 		wfree(fname);
+ 		return NULL;
+@@ -175,7 +220,7 @@ WMFont *WMCreateFont(WMScreen * scrPtr, const char *fontName)
+ 	context = pango_font_map_create_context(fontmap);
+ 	layout = pango_layout_new(context);
+ 
+-	pattern = FcNameParse((FcChar8 *) font->name);
++	pattern = FcNameParse((FcChar8 *) xftname);
+ 	description = pango_fc_font_description_from_pattern(pattern, FALSE);
+ 
+ 	/* Pango examines FC_SIZE but not FC_PIXEL_SIZE of the patten, but
+@@ -189,6 +234,7 @@ WMFont *WMCreateFont(WMScreen * scrPtr, const char *fontName)
+ 	font->layout = layout;
+ #endif
+ 
++	free(xftname);
+ 	assert(WMHashInsert(scrPtr->fontCache, font->name, font) == NULL);
+ 
+ 	return font;
+diff --git a/src/appicon.c b/src/appicon.c
+index a501354c..1a33beb6 100644
+--- a/src/appicon.c
++++ b/src/appicon.c
+@@ -370,7 +370,7 @@ static void drawMiniaturizedDots(WAppIcon *aicon)
+ 	Window win = aicon->icon->core->window;
+ 	int width = aicon->icon->core->width;
+ 	int height = aicon->icon->core->height;
+-	int count = 0, max, x, y, i;
++	int count = 0, max, x, y, i, s = wScale;
+ 	WWindow *w;
+ 
+ 	if (aicon->docked || aicon->icon->icon_win != None)
+@@ -381,19 +381,20 @@ static void drawMiniaturizedDots(WAppIcon *aicon)
+ 	if (count == 0)
+ 		return;
+ 
+-	max = (width - 4 + 2) / 5;
++	/* every pixel of the dot is wScale wide (s) */
++	max = (width - 4 * s + 2 * s) / (5 * s);
+ 	if (count > max)
+ 		count = max;
+-	x = (width - (count * 5 - 2)) / 2;
+-	y = height - 6;
+-	for (i = 0; i < count; i++, x += 5) {
++	x = (width - (count * 5 - 2) * s) / 2;
++	y = height - 6 * s;
++	for (i = 0; i < count; i++, x += 5 * s) {
+ 		/* dark shadow, then the light dot: readable on any icon */
+ 		XSetForeground(dpy, scr->draw_gc, scr->black_pixel);
+-		XFillRectangle(dpy, win, scr->draw_gc, x + 1, y + 2, 3, 1);
+-		XFillRectangle(dpy, win, scr->draw_gc, x + 2, y + 1, 1, 3);
++		XFillRectangle(dpy, win, scr->draw_gc, x + s, y + 2 * s, 3 * s, s);
++		XFillRectangle(dpy, win, scr->draw_gc, x + 2 * s, y + s, s, 3 * s);
+ 		XSetForeground(dpy, scr->draw_gc, scr->white_pixel);
+-		XFillRectangle(dpy, win, scr->draw_gc, x, y + 1, 3, 1);
+-		XFillRectangle(dpy, win, scr->draw_gc, x + 1, y, 1, 3);
++		XFillRectangle(dpy, win, scr->draw_gc, x, y + s, 3 * s, s);
++		XFillRectangle(dpy, win, scr->draw_gc, x + s, y, s, 3 * s);
+ 	}
+ }
+ 
+diff --git a/src/balloon.c b/src/balloon.c
+index ad738bde..be6e1366 100644
+--- a/src/balloon.c
++++ b/src/balloon.c
+@@ -136,7 +136,7 @@ static void drawMultiLineString(WMScreen *scr, Pixmap pixmap, WMColor *color,
+ 
+ #ifdef SHAPED_BALLOON
+ 
+-#define SPACE 12
++#define SPACE (12 * wScale)
+ 
+ static void drawBalloon(WScreen *scr, Pixmap bitmap, Pixmap pix, int x, int y, int w, int h, int side)
+ {
+@@ -274,8 +274,8 @@ static void showText(WScreen *scr, int x, int y, int h, int w, const char *text)
+ 	if (scr->balloon->contents)
+ 		XFreePixmap(dpy, scr->balloon->contents);
+ 
+-	width = getMaxStringWidth(font, text) + 16;
+-	height = countLines(text) * WMFontHeight(font) + 4;
++	width = getMaxStringWidth(font, text) + 16 * wScale;
++	height = countLines(text) * WMFontHeight(font) + 4 * wScale;
+ 
+ 	if (height < 16)
+ 		height = 16;
+@@ -330,9 +330,9 @@ static void showText(WScreen *scr, int x, int y, int h, int w, const char *text)
+ 	if (scr->balloon->contents)
+ 		XFreePixmap(dpy, scr->balloon->contents);
+ 
+-	width = getMaxStringWidth(font, text) + 8;
++	width = getMaxStringWidth(font, text) + 8 * wScale;
+ 	/*width = WMWidthOfString(font, text, strlen(text))+8; */
+-	height = countLines(text) * WMFontHeight(font) + 4;
++	height = countLines(text) * WMFontHeight(font) + 4 * wScale;
+ 
+ 	if (x < 0)
+ 		x = 0;
+@@ -381,8 +381,8 @@ static void show_minipreview(WScreen *scr, int x, int y, const char *title, Pixm
+ 	if (scr->balloon->contents)
+ 		XFreePixmap(dpy, scr->balloon->contents);
+ 
+-	width  = wPreferences.minipreview_size;
+-	height = wPreferences.minipreview_size;
++	width  = (wPreferences.minipreview_size * wScale);
++	height = (wPreferences.minipreview_size * wScale);
+ 
+ 	if (wPreferences.miniwin_title_balloon) {
+ 		shortenTitle = ShrinkString(font, title, width - MINIPREVIEW_BORDER * 2);
+@@ -421,8 +421,8 @@ static void show_minipreview(WScreen *scr, int x, int y, const char *title, Pixm
+ 	}
+ 
+ 	XCopyArea(dpy, mini_preview, pixmap, scr->draw_gc,
+-	          0, 0, (wPreferences.minipreview_size - 1 - MINIPREVIEW_BORDER * 2),
+-	          (wPreferences.minipreview_size - 1 - MINIPREVIEW_BORDER * 2),
++	          0, 0, ((wPreferences.minipreview_size * wScale) - 1 - MINIPREVIEW_BORDER * 2),
++	          ((wPreferences.minipreview_size * wScale) - 1 - MINIPREVIEW_BORDER * 2),
+ 	          MINIPREVIEW_BORDER, MINIPREVIEW_BORDER + titleHeight);
+ 
+ #ifdef SHAPED_BALLOON
+diff --git a/src/defaults.c b/src/defaults.c
+index ee7f2e96..dde1ff15 100644
+--- a/src/defaults.c
++++ b/src/defaults.c
+@@ -1169,7 +1169,7 @@ void wReadDefaults(WScreen * scr, WMPropList * new_dict)
+ 	wPreferences.iconification_style = WIS_FLIP;
+ 	wPreferences.auto_arrange_icons = 1;
+ 	wPreferences.icon_yard = IY_BOTTOM | IY_LEFT | IY_HORIZ;
+-	wPreferences.icon_size = 64;
++	wPreferences.icon_size = 64 * wScale;
+ 	/* A miniaturized window goes into its application's icon in the row;
+ 	 * there are no miniwindows. */
+ 	wPreferences.disable_miniwindows = 1;
+@@ -2721,7 +2721,7 @@ static int setFrameBorderWidth(WScreen * scr, WDefaultEntry * entry, void *tdata
+ 	(void) entry;
+ 	(void) foo;
+ 
+-	scr->frame_border_width = *value;
++	scr->frame_border_width = *value * wScale;
+ 
+ 	return REFRESH_FRAME_BORDER;
+ }
+diff --git a/src/framewin.c b/src/framewin.c
+index 3f03aa59..e0cd6f59 100644
+--- a/src/framewin.c
++++ b/src/framewin.c
+@@ -150,9 +150,9 @@ void wFrameWindowUpdateBorders(WFrameWindow * fwin, int flags)
+ 	if (wPreferences.new_style == TS_NEW) {
+ 		bsize = theight;
+ 	} else if (wPreferences.new_style == TS_OLD) {
+-		bsize = theight - 7;
++		bsize = theight - 7 * wScale;
+ 	} else {
+-		bsize = theight - 8;
++		bsize = theight - 8 * wScale;
+ 	}
+ 
+ 	if (fwin->titlebar) {
+@@ -181,7 +181,7 @@ void wFrameWindowUpdateBorders(WFrameWindow * fwin, int flags)
+ 
+ 			} else {	/* !new_style */
+ 				if (fwin->left_button)
+-					wCoreConfigure(fwin->left_button, 3, (theight - bsize) / 2, bsize, bsize);
++					wCoreConfigure(fwin->left_button, 3 * wScale, (theight - bsize) / 2, bsize, bsize);
+ #ifdef XKB_BUTTON_HINT
+ 				if (fwin->language_button)
+ 					wCoreConfigure(fwin->language_button, 6 + bsize, (theight - bsize) / 2,
+@@ -189,7 +189,7 @@ void wFrameWindowUpdateBorders(WFrameWindow * fwin, int flags)
+ #endif
+ 
+ 				if (fwin->right_button)
+-					wCoreConfigure(fwin->right_button, width - bsize - 3,
++					wCoreConfigure(fwin->right_button, width - bsize - 3 * wScale,
+ 						       (theight - bsize) / 2, bsize, bsize);
+ 			}
+ 			updateTitlebar(fwin);
+@@ -245,7 +245,7 @@ void wFrameWindowUpdateBorders(WFrameWindow * fwin, int flags)
+ 
+ 				} else if (wPreferences.new_style == TS_OLD) {
+ 					fwin->left_button =
+-					    wCoreCreate(fwin->titlebar, 3, (theight - bsize) / 2, bsize, bsize);
++					    wCoreCreate(fwin->titlebar, 3 * wScale, (theight - bsize) / 2, bsize, bsize);
+ 
+ 					XSetWindowBackground(dpy, fwin->left_button->window,
+ 							     scr->widget_texture->normal.pixel);
+@@ -257,7 +257,7 @@ void wFrameWindowUpdateBorders(WFrameWindow * fwin, int flags)
+ 
+ 				} else {
+ 					fwin->left_button =
+-					    wCoreCreate(fwin->titlebar, 3, (theight-bsize)/2,
++					    wCoreCreate(fwin->titlebar, 3 * wScale, (theight-bsize)/2,
+ 								    bsize, bsize);
+ 
+ 					XSetWindowBackground(dpy, fwin->left_button->window,
+@@ -282,7 +282,7 @@ void wFrameWindowUpdateBorders(WFrameWindow * fwin, int flags)
+ 						XMapRaised(dpy, fwin->language_button->window);
+ 				} else {
+ 					fwin->language_button =
+-					    wCoreCreate(fwin->titlebar, bsize + 6, (theight - bsize) / 2,
++					    wCoreCreate(fwin->titlebar, bsize + 6 * wScale, (theight - bsize) / 2,
+ 							bsize, bsize);
+ 
+ 					XSetWindowBackground(dpy, fwin->language_button->window,
+@@ -303,13 +303,13 @@ void wFrameWindowUpdateBorders(WFrameWindow * fwin, int flags)
+ 					    wCoreCreate(fwin->core, width - bsize + 1, 0, bsize, bsize);
+ 				} else if (wPreferences.new_style == TS_OLD) {
+ 					fwin->right_button =
+-					    wCoreCreate(fwin->titlebar, width - bsize - 3,
++					    wCoreCreate(fwin->titlebar, width - bsize - 3 * wScale,
+ 							(theight - bsize) / 2, bsize, bsize);
+ 					XSetWindowBackground(dpy, fwin->right_button->window,
+ 							     scr->widget_texture->normal.pixel);
+ 				} else {
+ 					fwin->right_button =
+-					    wCoreCreate(fwin->titlebar, width-bsize-3,
++					    wCoreCreate(fwin->titlebar, width - bsize - 3 * wScale,
+ 							(theight-bsize)/2, bsize, bsize);
+ 					XSetWindowBackground(dpy, fwin->right_button->window,
+ 							     scr->widget_texture->dark.pixel);
+@@ -535,7 +535,7 @@ static void updateTitlebar(WFrameWindow * fwin)
+ 	}
+ #ifdef XKB_BUTTON_HINT
+ 	else {
+-		int bsize = theight - 7;
++		int bsize = theight - 7 * wScale;
+ 		if (fwin->flags.hide_left_button || !fwin->left_button || fwin->flags.lbutton_dont_fit) {
+ 			if (fwin->language_button)
+ 				wCoreConfigure(fwin->language_button, 3, (theight - bsize) / 2,
+@@ -999,13 +999,13 @@ void wFrameWindowPaint(WFrameWindow * fwin)
+ 
+ 	if (fwin->titlebar && !fwin->flags.repaint_only_resizebar) {
+ 		int x, y, w, h;
+-		int lofs = 6, rofs = 6;
++		int lofs = 6 * wScale, rofs = 6 * wScale;
+ 		int titlelen;
+ 		int allButtons = 1;
+ 
+ 		if (wPreferences.new_style != TS_NEW) {
+ 			if (fwin->left_button && !fwin->flags.hide_left_button && !fwin->flags.lbutton_dont_fit)
+-				lofs += fwin->left_button->width + 3;
++				lofs += fwin->left_button->width + 3 * wScale;
+ 			else
+ 				allButtons = 0;
+ 
+@@ -1018,7 +1018,7 @@ void wFrameWindowPaint(WFrameWindow * fwin)
+ #endif
+ 
+ 			if (fwin->right_button && !fwin->flags.hide_right_button && !fwin->flags.rbutton_dont_fit)
+-				rofs += fwin->right_button->width + 3;
++				rofs += fwin->right_button->width + 3 * wScale;
+ 			else
+ 				allButtons = 0;
+ 		}
+@@ -1173,7 +1173,7 @@ static void reconfigure(WFrameWindow * fwin, int x, int y, int width, int height
+ 		} else {
+ 			if (fwin->right_button)
+ 				XMoveWindow(dpy, fwin->right_button->window,
+-					    width - fwin->right_button->width - 3,
++					    width - fwin->right_button->width - 3 * wScale,
+ 					    (fwin->titlebar->height - fwin->right_button->height) / 2);
+ 		}
+ 		updateTitlebar(fwin);
+@@ -1263,21 +1263,21 @@ static void checkTitleSize(WFrameWindow * fwin)
+ 		fwin->flags.incomplete_title = 1;
+ 		return;
+ 	} else {
+-		width = fwin->titlebar->width - 6 - 6;
++		width = fwin->titlebar->width - 12 * wScale;
+ 	}
+ 
+ 	if (wPreferences.new_style != TS_NEW) {
+ 		if (fwin->left_button && !fwin->flags.hide_left_button && !fwin->flags.lbutton_dont_fit)
+-			width -= fwin->left_button->width + 3;
++			width -= fwin->left_button->width + 3 * wScale;
+ 
+ #ifdef XKB_BUTTON_HINT
+ 		if (fwin->language_button && !fwin->flags.hide_language_button
+ 		    && !fwin->flags.languagebutton_dont_fit)
+-			width -= fwin->language_button->width + 3;
++			width -= fwin->language_button->width + 3 * wScale;
+ #endif
+ 
+ 		if (fwin->right_button && !fwin->flags.hide_right_button && !fwin->flags.rbutton_dont_fit)
+-			width -= fwin->right_button->width + 3;
++			width -= fwin->right_button->width + 3 * wScale;
+ 	}
+ 
+ 	if (WMWidthOfString(*fwin->font, fwin->title, strlen(fwin->title)) > width)
+diff --git a/src/icon.c b/src/icon.c
+index a2b9bf3c..fa3b4162 100644
+--- a/src/icon.c
++++ b/src/icon.c
+@@ -52,7 +52,7 @@
+ 
+ #define MOD_MASK wPreferences.modifier_mask
+ #define CACHE_ICON_PATH "/" PACKAGE_TARNAME "/CachedPixmaps"
+-#define ICON_BORDER 3
++#define ICON_BORDER (3 * wScale)
+ 
+ static void miniwindowExpose(WObjDescriptor *desc, XEvent *event);
+ static void miniwindowMouseDown(WObjDescriptor *desc, XEvent *event);
+@@ -207,6 +207,13 @@ void wIconResize(WIcon *icon, int size)
+ 	icon->core->width = size;
+ 	icon->core->height = size;
+ 	XResizeWindow(dpy, icon->core->window, size, size);
++	/* a dock application stays centred in the smaller tile */
++	if (icon->icon_win != None) {
++		unsigned int w, h, d;
++
++		if (getSize(icon->icon_win, &w, &h, &d))
++			XMoveWindow(dpy, icon->icon_win, (size - (int)w) / 2, (size - (int)h) / 2);
++	}
+ 	update_icon_pixmap(icon);
+ }
+ 
+@@ -649,8 +656,8 @@ void set_icon_minipreview(WIcon *icon, RImage *image)
+ 	RImage *scaled_mini_preview;
+ 	WScreen *scr = icon->core->screen_ptr;
+ 
+-	scaled_mini_preview = RSmoothScaleImage(image, wPreferences.minipreview_size - 2 * MINIPREVIEW_BORDER,
+-	                                  wPreferences.minipreview_size - 2 * MINIPREVIEW_BORDER);
++	scaled_mini_preview = RSmoothScaleImage(image, (wPreferences.minipreview_size * wScale) - 2 * MINIPREVIEW_BORDER,
++	                                  (wPreferences.minipreview_size * wScale) - 2 * MINIPREVIEW_BORDER);
+ 
+ 	if (RConvertImage(scr->rcontext, scaled_mini_preview, &tmp)) {
+ 		if (icon->mini_preview != None)
+@@ -784,8 +791,8 @@ static void set_dockapp_in_icon(WIcon *icon)
+ 
+ 	/* Put the dock application in the icon */
+ 	XReparentWindow(dpy, icon->icon_win, icon->core->window,
+-			(wPreferences.icon_size - w) / 2,
+-			(wPreferences.icon_size - h) / 2);
++			((int)icon->core->width - (int)w) / 2,
++			((int)icon->core->height - (int)h) / 2);
+ 
+ 	/* Show it and save */
+ 	XMapWindow(dpy, icon->icon_win);
+diff --git a/src/main.c b/src/main.c
+index 43bf77d2..a4f5292b 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -66,6 +66,7 @@ struct wmaker_global_variables w_global;
+ /* general info */
+ 
+ Display *dpy;
++int wScale = 1;
+ 
+ char *ProgName;
+ 
+@@ -772,6 +773,9 @@ static int real_main(int argc, char **argv)
+ 		exit(1);
+ 	}
+ 
++	/* WigNix: whole-number desktop scale from Xft.dpi (wignix-scale). */
++	wScale = WMDisplayScale(dpy);
++
+ 
+ 	if (getWVisualID(0) < 0) {
+ 		/*
+diff --git a/src/menu.c b/src/menu.c
+index b3472012..62f571de 100644
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -482,12 +482,12 @@ void wMenuRealize(WMenu * menu)
+ 	if (menu->flags.titled) {
+ 		twidth = WMWidthOfString(scr->menu_title_font, menu->frame->title, strlen(menu->frame->title));
+ 		theight = menu->frame->top_width;
+-		twidth += theight + (wPreferences.new_style == TS_NEW ? 16 : 8);
++		twidth += theight + (wPreferences.new_style == TS_NEW ? 16 : 8) * wScale;
+ 	} else {
+ 		twidth = 0;
+ 		theight = 0;
+ 	}
+-	eheight = WMFontHeight(scr->menu_entry_font) + 6 + wPreferences.menu_text_clearance * 2;
++	eheight = WMFontHeight(scr->menu_entry_font) + 6 * wScale + wPreferences.menu_text_clearance * 2;
+ 	menu->entry_height = eheight;
+ 	mrwidth = 0;
+ 	mwidth = 0;
+@@ -496,7 +496,7 @@ void wMenuRealize(WMenu * menu)
+ 
+ 		/* search widest text */
+ 		text = menu->entries[i]->text;
+-		width = WMWidthOfString(scr->menu_entry_font, text, strlen(text)) + 10;
++		width = WMWidthOfString(scr->menu_entry_font, text, strlen(text)) + 10 * wScale;
+ 
+ 		if (menu->entries[i]->flags.indicator) {
+ 			width += MENU_INDICATOR_SPACE;
+@@ -509,7 +509,7 @@ void wMenuRealize(WMenu * menu)
+ 		text = menu->entries[i]->rtext;
+ 		if (text)
+ 			rwidth = WMWidthOfString(scr->menu_entry_font, text, strlen(text))
+-			    + 10;
++			    + 10 * wScale;
+ 		else if (menu->entries[i]->cascade >= 0)
+ 			rwidth = 16;
+ 		else
+@@ -706,18 +706,28 @@ static void paintEntry(WMenu * menu, int index, int selected)
+ 		color = scr->mtext_color;
+ 	}
+ 	/* draw text */
+-	x = 5;
++	x = 5 * wScale;
+ 	if (entry->flags.indicator)
+-		x += MENU_INDICATOR_SPACE + 2;
++		x += MENU_INDICATOR_SPACE + 2 * wScale;
+ 
+ 	WMDrawString(scr->wmscreen, win, color, scr->menu_entry_font,
+-		     x, 3 + y + wPreferences.menu_text_clearance, entry->text, strlen(entry->text));
++		     x, 3 * wScale + y + wPreferences.menu_text_clearance, entry->text, strlen(entry->text));
+ 
+ 	if (entry->cascade >= 0) {
+ 		/* draw the cascade indicator */
+-		XDrawLine(dpy, win, dim, w - 11, y + 6, w - 6, y + h / 2 - 1);
+-		XDrawLine(dpy, win, light, w - 11, y + h - 8, w - 6, y + h / 2 - 1);
+-		XDrawLine(dpy, win, dark, w - 12, y + 6, w - 12, y + h - 8);
++		int s = wScale;
++
++		XSetLineAttributes(dpy, dim, s, LineSolid, CapButt, JoinMiter);
++		XSetLineAttributes(dpy, light, s, LineSolid, CapButt, JoinMiter);
++		XSetLineAttributes(dpy, dark, s, LineSolid, CapButt, JoinMiter);
++		XDrawLine(dpy, win, dim, w - 11 * s, y + 6 * s, w - 6 * s, y + h / 2 - s);
++		XDrawLine(dpy, win, light, w - 11 * s, y + h - 8 * s, w - 6 * s, y + h / 2 - s);
++		XDrawLine(dpy, win, dark, w - 12 * s, y + 6 * s, w - 12 * s, y + h - 8 * s);
++		if (s > 1) {
++			XSetLineAttributes(dpy, dim, 0, LineSolid, CapButt, JoinMiter);
++			XSetLineAttributes(dpy, light, 0, LineSolid, CapButt, JoinMiter);
++			XSetLineAttributes(dpy, dark, 0, LineSolid, CapButt, JoinMiter);
++		}
+ 	}
+ 
+ 	/* draw indicator */
+@@ -786,7 +796,7 @@ static void paintEntry(WMenu * menu, int index, int selected)
+ 			iw = indicator->width;
+ 			ih = indicator->height;
+ 			XSetClipMask(dpy, scr->copy_gc, indicator->mask);
+-			XSetClipOrigin(dpy, scr->copy_gc, 5, y + (h - ih) / 2);
++			XSetClipOrigin(dpy, scr->copy_gc, 5 * wScale, y + (h - ih) / 2);
+ 			if (selected) {
+ 				if (entry->flags.enabled) {
+ 					XSetForeground(dpy, scr->copy_gc, WMColorPixel(scr->select_text_color));
+@@ -800,7 +810,7 @@ static void paintEntry(WMenu * menu, int index, int selected)
+ 					XSetForeground(dpy, scr->copy_gc, WMColorPixel(scr->dtext_color));
+ 				}
+ 			}
+-			XFillRectangle(dpy, win, scr->copy_gc, 5, y + (h - ih) / 2, iw, ih);
++			XFillRectangle(dpy, win, scr->copy_gc, 5 * wScale, y + (h - ih) / 2, iw, ih);
+ 			/*
+ 			 XCopyArea(dpy, indicator->image, win, scr->copy_gc, 0, 0,
+ 			 iw, ih, 5, y+(h-ih)/2);
+@@ -1556,7 +1566,7 @@ static void scrollMenuCallback(void *data)
+ 	}
+ }
+ 
+-#define MENU_SCROLL_BORDER   5
++#define MENU_SCROLL_BORDER   (5 * wScale)
+ 
+ static int isPointNearBorder(WMenu * menu, int x, int y)
+ {
+diff --git a/src/pixmap.c b/src/pixmap.c
+index 9bb06228..a889e1f9 100644
+--- a/src/pixmap.c
++++ b/src/pixmap.c
+@@ -52,6 +52,17 @@ WPixmap *wPixmapCreateFromXPMData(WScreen * scr, char **data)
+ 	if (!image)
+ 		return NULL;
+ 
++	/* WigNix: built-in decorations follow the desktop scale; RScaleImage
++	 * is nearest-neighbour, so whole steps stay sharp. */
++	if (wScale > 1) {
++		RImage *scaled = RScaleImage(image, image->width * wScale, image->height * wScale);
++
++		if (scaled) {
++			RReleaseImage(image);
++			image = scaled;
++		}
++	}
++
+ 	pix = wmalloc(sizeof(WPixmap));
+ 
+ 	RConvertImageMask(scr->rcontext, image, &pix->image, &pix->mask, 128);
+@@ -76,25 +87,63 @@ WPixmap *wPixmapCreateFromXPMData(WScreen * scr, char **data)
+  *
+  *----------------------------------------------------------------------
+  */
++/* WigNix: an XBM bitmap with every bit repeated wScale times each way. */
++static char *scaleXBMData(const char *data, int width, int height)
++{
++	int bpl = (width + 7) / 8, sbpl = (width * wScale + 7) / 8;
++	unsigned char *out = wmalloc(sbpl * height * wScale);
++	int x, y, dx, dy, sx, sy;
++
++	memset(out, 0, sbpl * height * wScale);
++	for (y = 0; y < height; y++)
++		for (x = 0; x < width; x++) {
++			if (!((unsigned char)data[y * bpl + x / 8] & (1 << (x % 8))))
++				continue;
++			for (dy = 0; dy < wScale; dy++)
++				for (dx = 0; dx < wScale; dx++) {
++					sx = x * wScale + dx;
++					sy = y * wScale + dy;
++					out[sy * sbpl + sx / 8] |= 1 << (sx % 8);
++				}
++		}
++	return (char *)out;
++}
++
+ WPixmap *wPixmapCreateFromXBMData(WScreen * scr, char *data, char *mask,
+ 				  int width, int height, unsigned long fg, unsigned long bg)
+ {
+ 	WPixmap *pix;
++	char *sdata = data, *smask = mask;
++
++	/* built-in indicators follow the desktop scale, like the XPMs above */
++	if (wScale > 1) {
++		sdata = scaleXBMData(data, width, height);
++		if (mask)
++			smask = (mask == data) ? sdata : scaleXBMData(mask, width, height);
++		width *= wScale;
++		height *= wScale;
++	}
+ 
+ 	pix = wmalloc(sizeof(WPixmap));
+-	pix->image = XCreatePixmapFromBitmapData(dpy, scr->w_win, data, width, height, fg, bg, scr->w_depth);
++	pix->image = XCreatePixmapFromBitmapData(dpy, scr->w_win, sdata, width, height, fg, bg, scr->w_depth);
+ 	if (pix->image == None) {
+ 		wfree(pix);
+-		return NULL;
++		pix = NULL;
++		goto out;
+ 	}
+-	if (mask) {
+-		pix->mask = XCreateBitmapFromData(dpy, scr->w_win, mask, width, height);
++	if (smask) {
++		pix->mask = XCreateBitmapFromData(dpy, scr->w_win, smask, width, height);
+ 	} else {
+ 		pix->mask = None;
+ 	}
+ 	pix->width = width;
+ 	pix->height = height;
+ 	pix->depth = scr->w_depth;
++out:
++	if (sdata != data)
++		wfree(sdata);
++	if (smask && smask != mask && smask != sdata)
++		wfree(smask);
+ 	return pix;
+ }
+ 
+diff --git a/src/switchpanel.c b/src/switchpanel.c
+index 8905ab65..35d88160 100644
+--- a/src/switchpanel.c
++++ b/src/switchpanel.c
+@@ -395,7 +395,7 @@ WSwitchPanel *wInitSwitchPanel(WScreen *scr, WWindow *curwin, Bool class_only)
+ 	int wmScaleWidth, wmScaleHeight;
+ 	WMGetScaleBaseFromSystemFont(scr->wmscreen, &wmScaleWidth, &wmScaleHeight);
+ 
+-	icon_size = wPreferences.switch_panel_icon_size;
++	icon_size = wPreferences.switch_panel_icon_size * wScale;
+ 	icon_tile_size = (short int)(((float)icon_size * 1.2F) + 0.5F);
+ 	border_space = WMScaleY(10);
+ 	label_height = WMScaleY(25);
+diff --git a/src/wconfig.h.in b/src/wconfig.h.in
+index 0c0aae2e..c8d35bc8 100644
+--- a/src/wconfig.h.in
++++ b/src/wconfig.h.in
+@@ -174,12 +174,12 @@
+ #define DEF_CLIP_TITLE_FONT     "\"Sans:bold:pixelsize=10\""
+ 
+ /* line width of the move/resize frame */
+-#define DEF_FRAME_THICKNESS              1
++#define DEF_FRAME_THICKNESS              (1 * wScale)
+ 
+ #define DEF_WINDOW_TITLE_EXTEND_SPACE	"0"
+ #define DEF_MENU_TITLE_EXTEND_SPACE	"0"
+ #define DEF_MENU_TEXT_EXTEND_SPACE	"0"
+-#define TITLEBAR_EXTEND_SPACE            4
++#define TITLEBAR_EXTEND_SPACE            (4 * wScale)
+ 
+ #define DEF_XPM_CLOSENESS	         40000
+ 
+@@ -335,20 +335,24 @@
+  * what you're doing.
+  */
+ 
++/* WigNix: the desktop's whole-number scale (Xft.dpi / 96), set once in
++ * main(); the pixel sizes below are multiplied by it. */
++extern int wScale;
++
+ /* number of window shortcuts */
+ #define MAX_WINDOW_SHORTCUTS      10
+-#define MIN_TITLEFONT_HEIGHT(h)   ((h)>14 ? (h) : 14)
+-#define TITLEBAR_HEIGHT           18  /* window's titlebar height */
+-#define RESIZEBAR_HEIGHT          8   /* height of the resizebar */
+-#define RESIZEBAR_MIN_WIDTH       20  /* min width of handles-corner_width */
+-#define RESIZEBAR_CORNER_WIDTH    28  /* width of the corner of resizebars */
+-#define MENU_INDICATOR_SPACE      12
++#define MIN_TITLEFONT_HEIGHT(h)   ((h)>14*wScale ? (h) : 14*wScale)
++#define TITLEBAR_HEIGHT           (18 * wScale)  /* window's titlebar height */
++#define RESIZEBAR_HEIGHT          (8 * wScale)   /* height of the resizebar */
++#define RESIZEBAR_MIN_WIDTH       (20 * wScale)  /* min width of handles-corner_width */
++#define RESIZEBAR_CORNER_WIDTH    (28 * wScale)  /* width of the corner of resizebars */
++#define MENU_INDICATOR_SPACE      (12 * wScale)
+ #define MIN_WINDOW_SIZE	          5   /* minimum size for windows */
+-#define ICON_WIDTH                64  /* size of the icon window */
+-#define ICON_HEIGHT               64
+-#define ICON_BORDER_WIDTH         2
+-#define MAX_ICON_WIDTH	          60  /* size of the icon pixmap */
+-#define MAX_ICON_HEIGHT           48
++#define ICON_WIDTH                (64 * wScale)  /* size of the icon window */
++#define ICON_HEIGHT               (64 * wScale)
++#define ICON_BORDER_WIDTH         (2 * wScale)
++#define MAX_ICON_WIDTH	          (60 * wScale)  /* size of the icon pixmap */
++#define MAX_ICON_HEIGHT           (48 * wScale)
+ #define MAX_WORKSPACES            100 /* wmsetbg's background table only */
+ #define MAX_MENU_TEXT_LENGTH      512
+ #define MAX_RESTART_ARGS          16
