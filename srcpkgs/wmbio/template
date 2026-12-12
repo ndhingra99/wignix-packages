@@ -1,7 +1,7 @@
 # Template file for 'wmbio'
 pkgname=wmbio
 version=1.02
-revision=1
+revision=2
 build_wrksrc=src
 CFLAGS="-fcommon"
 makedepends="libXpm-devel libXext-devel libX11-devel"

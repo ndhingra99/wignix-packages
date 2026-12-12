@@ -1,7 +1,7 @@
 # Template file for 'wmweather+'
 pkgname=wmweather+
 version=2.18
-revision=1
+revision=2
 build_style=gnu-configure
 # Its own snprintf probes misread glibc; the C library versions are fine.
 configure_args="x_cv_func_snprintf_size=yes x_cv_func_vsnprintf_size=yes
