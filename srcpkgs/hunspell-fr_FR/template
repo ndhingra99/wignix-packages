@@ -1,7 +1,7 @@
 # Template file for 'hunspell-fr_FR'
 pkgname=hunspell-fr_FR
 version=7.0
-revision=7
+revision=8
 build_wrksrc="dictionaries"
 short_desc="French dictionary for hunspell"
 maintainer="Leah Neukirchen <leah@vuxu.org>"
@@ -15,9 +15,9 @@ replaces="hunspell-fr-libreoffice>=0"
 build_options="bdic"
 desc_option_bdic="Enable Chromium's bdic format"
 
+# WigNix: no Chromium bdic dictionaries: building them takes Qt WebEngine.
 if [ "$XBPS_WORDSIZE" = 64 ]; then
-	hostmakedepends=" qt6-webengine"
-	build_options_default="bdic"
+	:
 else
 	case "$XBPS_MACHINE" in
 	i686*)
