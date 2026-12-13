@@ -1,7 +1,7 @@
 # Template file for 'freerdp'
 pkgname=freerdp
 version=3.33.1
-revision=1
+revision=2
 build_style=cmake
 build_helper=qemu
 configure_args="-Wno-dev -DCMAKE_BUILD_TYPE=Release
@@ -41,7 +41,9 @@ checksum=6b6da1e7217f924b033da6896e70eb4c4a447c3900d03c0d10179062f0a7d495
 replaces="freerdp3>=0"
 
 build_options="aad ffmpeg sdl3 smartcard webview"
-build_options_default="aad ffmpeg sdl3 smartcard"
+# WigNix: no SDL client: FreeRDP 3.33's needs a newer SDL3 than the tree's
+# 3.4.22; xfreerdp (X11) is the client.
+build_options_default="aad ffmpeg smartcard"
 
 desc_option_aad="Compile with support for Azure AD authentication"
 desc_option_sdl3="Enable support for SDL (3.x)"
