@@ -2,14 +2,14 @@
 # audacity also needs to be bumped when a new ffmpeg version bumps libavformat's soname!
 pkgname=ffmpeg6
 version=6.1.6
-revision=6
+revision=7
 hostmakedepends="pkg-config perl"
 makedepends="zlib-devel bzip2-devel freetype-devel alsa-lib-devel libXfixes-devel
  libXext-devel libXvMC-devel libxcb-devel lame-devel libtheora-devel
  libvorbis-devel x264-devel xvidcore-devel jack-devel SDL2-devel libsoxr-devel
  libcdio-paranoia-devel librtmp-devel libopenmpt-devel gnutls-devel
  speex-devel celt-devel harfbuzz-devel libass-devel opus-devel ocl-icd-devel
- libbs2b-devel libvidstab-devel vmaf-devel libbluray-devel pulseaudio-devel
+ libbs2b-devel libvidstab-devel vmaf-devel pulseaudio-devel
  x265-devel v4l-utils-devel libvpx-devel libaom-devel libdav1d-devel
  libwebp-devel libdrm-devel srt-devel librist-devel vulkan-loader-devel
  zimg-devel libmysofa-devel libsvt-av1-devel libjxl-devel
@@ -93,7 +93,7 @@ do_configure() {
 		--enable-libspeex --enable-libcelt --enable-libass \
 		--enable-libopus --enable-librtmp --enable-libjack \
 		--disable-libopencore_amrnb --disable-libopencore_amrwb \
-		--disable-libopenjpeg --enable-libbluray --enable-libsoxr \
+		--disable-libopenjpeg --disable-libbluray --enable-libsoxr \
 		--enable-postproc --enable-opencl --enable-libvmaf ${_args} \
 		--enable-libx265 --enable-libv4l2 --enable-libaom \
 		--enable-libbs2b --enable-libvidstab --enable-libdav1d \
