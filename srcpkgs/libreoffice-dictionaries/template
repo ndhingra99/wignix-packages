@@ -1,7 +1,7 @@
 # Template file for 'libreoffice-dictionaries'
 pkgname=libreoffice-dictionaries
 version=26.8.2.2
-revision=1
+revision=2
 metapackage=yes
 hostmakedepends="mythes perl"
 short_desc="Libre Office Dictionaries"
@@ -84,9 +84,9 @@ depends="hunspell-af hyphen-af
 build_options="bdic"
 desc_option_bdic="Enable Chromium's bdic format"
 
+# WigNix: no Chromium bdic dictionaries: building them takes Qt WebEngine.
 if [ "$XBPS_WORDSIZE" = 64 ]; then
-	hostmakedepends+=" qt6-webengine"
-	build_options_default="bdic"
+	:
 else
 	case "$XBPS_MACHINE" in
 	i686*)

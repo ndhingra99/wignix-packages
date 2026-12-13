@@ -1,15 +1,15 @@
 # Template file for 'vala-panel-appmenu'
 pkgname=vala-panel-appmenu
 version=25.04
-revision=2
+revision=3
 build_style=meson
 build_helper="gir"
-configure_args="-Dxfce=enabled -Dmate=disabled -Dbudgie=disabled
+configure_args="-Dxfce=disabled -Dmate=disabled -Dbudgie=disabled
  -Dvalapanel=disabled -Dappmenu-gtk-module=enabled -Dregistrar=enabled
  -Djayatana=disabled"
 hostmakedepends="pkg-config vala glib-devel gobject-introspection gettext"
 makedepends="glib-devel libxkbcommon-devel libdbusmenu-glib-devel
- gdk-pixbuf-devel dconf-devel xfce4-panel-devel xfconf-devel libXt-devel
+ gdk-pixbuf-devel dconf-devel  libXt-devel
  libwnck-devel"
 short_desc="Global Menu plugin for XFCE panel"
 maintainer="Fabian Constantinescu <fabian.constantinesc@protonmail.com>"
@@ -60,16 +60,5 @@ appmenu-gtk3-module_package() {
 		vmove usr/share/glib-2.0/schemas/org.appmenu.gtk-module.gschema.xml
 		vmove "usr/lib/libappmenu-gtk3*.so.*"
 		vmove etc/X11/xinit/xinitrc.d/80-appmenu-gtk-module.sh
-	}
-}
-vala-panel-appmenu-xfce_package() {
-	short_desc="XFCE Panel applet for vala-panel-appmenu"
-	depends="appmenu-glib-translator-${version}_${revision}
-	 vala-panel-appmenu-registrar-${version}_${revision}
-	 vala-panel-appmenu-locale-${version}_${revision}
-	 appmenu-gtk3-module-${version}_${revision}"
-	pkg_install() {
-		vmove usr/lib/xfce4
-		vmove usr/share/xfce4
 	}
 }

@@ -1,9 +1,9 @@
 # Template file for 'gvfs'
 pkgname=gvfs
 version=1.62.0
-revision=2
+revision=3
 build_style=meson
-configure_args="-Dbluray=false -Dsystemduserunitdir=no -Dtmpfilesdir=no -Dlogind=false
+configure_args="-Dbluray=false -Dsmb=false -Dsystemduserunitdir=no -Dtmpfilesdir=no -Dlogind=false
  -Dman=true -Dgoogle=false -Dafp=true"
 hostmakedepends="docbook-xsl glib-devel gettext libxslt openssh pkg-config
  polkit-devel"
@@ -12,7 +12,7 @@ makedepends="avahi-glib-libs-devel dbus-glib-devel fuse3-devel gcr4-devel
  libcdio-paranoia-devel libgcrypt-devel libglib-devel
  libgphoto2-devel libgudev-devel libimobiledevice-devel libmtp-devel
  libnfs-devel libsecret-devel libsoup3-devel libxml2-devel polkit-devel
- samba-devel udisks2-devel gsettings-desktop-schemas-devel
+ udisks2-devel gsettings-desktop-schemas-devel
  gnome-online-accounts-devel msgraph-devel"
 short_desc="Userspace virtual filesystem"
 maintainer="Orphaned <orphan@voidlinux.org>"
@@ -24,7 +24,7 @@ checksum=dd8e6c255fd3bed5eeb190b59027c88b38e63c1be0932ddce9cfeb48f3c43d0f
 
 # Manually declare shlibs used by the subpkgs.
 shlib_provides="libgvfscommon.so libgvfsdaemon.so"
-subpackages="gvfs-afc gvfs-afp gvfs-cdda gvfs-gphoto2 gvfs-mtp gvfs-smb gvfs-goa gvfs-devel"
+subpackages="gvfs-afc gvfs-afp gvfs-cdda gvfs-gphoto2 gvfs-mtp gvfs-goa gvfs-devel"
 
 gvfs-devel_package() {
 	short_desc+=" - development files (transitional dummy package)"
@@ -95,15 +95,3 @@ gvfs-mtp_package() {
 	}
 }
 
-gvfs-smb_package() {
-	short_desc+=" - SMB/CIFS (Windows client) backend"
-	depends="${sourcepkg}-${version}_${revision}"
-	pkg_install() {
-		vmove usr/libexec/gvfsd-smb
-		vmove usr/libexec/gvfsd-smb-browse
-		vmove usr/share/GConf/gsettings/gvfs-smb.convert
-		vmove usr/share/glib-2.0/schemas/org.gnome.system.smb.gschema.xml
-		vmove usr/share/gvfs/mounts/smb-browse.mount
-		vmove usr/share/gvfs/mounts/smb.mount
-	}
-}

@@ -1,10 +1,10 @@
 # Template file for 'libvirt'
 pkgname=libvirt
 version=12.9.0
-revision=1
+revision=2
 build_style=meson
 configure_args="-Dqemu_user=libvirt -Dqemu_group=libvirt -Drunstatedir=/run
- -Dpolkit=enabled"
+ -Dpolkit=enabled -Ddriver_libxl=disabled"
 hostmakedepends="automake dnsmasq docbook-xsl gettext gettext-devel iptables
  libapparmor-devel libtool libxslt lvm2 parted perl pkg-config python3-docutils
  rpcsvc-proto"
@@ -30,7 +30,7 @@ libvirt_groups="disk,kvm"
 
 case "$XBPS_TARGET_MACHINE" in
 	i686*) makedepends+=" libnuma-devel" ;;
-	x86_64*) makedepends+=" libnuma-devel xen-devel" ;;
+	x86_64*) makedepends+=" libnuma-devel" ;;
 	*) ;;
 esac
 
@@ -56,7 +56,6 @@ make_dirs="
  /var/lib/libvirt/network 0755 root root
  /var/lib/libvirt/lxc 0755 root root
  /var/lib/libvirt/lockd/files 0755 root root
- /var/lib/libvirt/libxl 0755 root root
  /var/lib/libvirt/images 0755 root root
  /var/lib/libvirt/filesystems 0755 root root
  /var/lib/libvirt/dnsmasq 0755 root root
@@ -89,7 +88,7 @@ post_install() {
 	local _services _srv
 
 	# runit services; libvirtd is for legacy use
-	_services="libvirt-generic libvirtd virtqemud virtvboxd virtxend
+	_services="libvirt-generic libvirtd virtqemud virtvboxd
 	 virtlxcd virtlockd virtlogd virtproxyd virtinterfaced virtnetworkd
 	 virtnodedevd virtnwfilterd virtsecretd virtstoraged"
 	for _srv in $_services; do
