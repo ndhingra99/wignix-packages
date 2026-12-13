@@ -1,7 +1,7 @@
 # Template file for 'steam'
 pkgname=steam
 version=1.0.0.87
-revision=1
+revision=2
 archs="i686 x86_64 x86_64_core2 x86_64_tiger"
 depends="zenity xz curl dbus freetype gdk-pixbuf hicolor-icon-theme desktop-file-utils
  liberation-fonts-ttf file tar bash coreutils lsof steam-udev-rules"
@@ -15,6 +15,10 @@ repository=nonfree
 
 do_install() {
 	make DESTDIR=${DESTDIR} install
+	# WigNix: Steam belongs in the Games section of the menus (the first
+	# known main category picks the section)
+	vsed -i ${DESTDIR}/usr/share/applications/steam.desktop \
+		-e 's/^Categories=Network;FileTransfer;Game;$/Categories=Game;/'
 
 	vlicense steam_subscriber_agreement.txt LICENSE
 
