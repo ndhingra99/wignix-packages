@@ -3,7 +3,7 @@
 _isl_version=0.16
 pkgname=gcc6
 version=6.5.0
-revision=2
+revision=3
 _majorver="${version%%.*}"
 _minorver="${version%.*}"
 create_wrksrc=yes
@@ -119,6 +119,12 @@ do_configure() {
 	export CFLAGS="${CFLAGS//-fno-PIE/}"
 	export CXXFLAGS="${CXXFLAGS//-fno-PIE/}"
 	export LDFLAGS="${LDFLAGS//-no-pie/}"
+
+	# WigNix: GCC 6 predates -march=tigerlake (GCC 10) and builds its own
+	# libraries (libgcc, libgcj) with these flags; give it the newest Intel
+	# target it knows. It is only the bootstrap compiler of the JDK chain.
+	export CFLAGS="${CFLAGS//=tigerlake/=skylake-avx512}"
+	export CXXFLAGS="${CXXFLAGS//=tigerlake/=skylake-avx512}"
 
 	_args+=" --build=${_triplet}"
 	_args+=" --program-suffix=-${_majorver}"
