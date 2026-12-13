@@ -2,7 +2,7 @@
 # group=kde-frameworks
 pkgname=kf6-kcoreaddons
 version=6.32.0
-revision=1
+revision=2
 build_style=cmake
 _llvmver=21
 configure_args="$(vopt_bool python BUILD_PYTHON_BINDINGS)"
@@ -23,7 +23,7 @@ makedepends+=" kf6-base"
 shlib_requires="KDE_Frameworks.${version%.*}"
 
 build_options="python"
-build_options_default="python"
+# WigNix: no Python bindings (they need PySide6, built on Qt WebEngine)
 
 export LLVM_INSTALL_DIR=/usr/lib/llvm/${_llvmver}
 

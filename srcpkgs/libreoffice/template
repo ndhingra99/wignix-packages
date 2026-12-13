@@ -1,7 +1,7 @@
 # Template file for 'libreoffice'
 pkgname=libreoffice
 version=26.8.3.1
-revision=1
+revision=2
 _jdk_ver=21
 build_helper="gir rust"
 build_style=configure # hack, avoid sourcing common/.../gnu-configure-args.sh
@@ -155,9 +155,7 @@ case "$XBPS_TARGET_MACHINE" in
 	armv[56]*) broken="untested" ;;
 esac
 
-if [ "$XBPS_TARGET_WORDSIZE" = 64 ]; then
-	build_options_default="java"
-fi
+# WigNix: no Java (the JDK bootstrap chain); Base keeps Firebird.
 if [ "$CROSS_BUILD" ]; then
 	hostmakedepends+=" $_xdeps"
 else

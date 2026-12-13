@@ -1,7 +1,7 @@
 # Template file for 'nuspell'
 pkgname=nuspell
 version=5.1.8
-revision=1
+revision=2
 build_style=cmake
 configure_args="-DBUILD_SHARED_LIBS=ON $(vopt_bool docs BUILD_MAN)"
 hostmakedepends="doxygen $(vopt_if docs pandoc)"
@@ -14,7 +14,6 @@ distfiles="https://github.com/nuspell/nuspell/archive/v${version}.tar.gz"
 checksum=4221df51003a4406717440f617044e03f916dfcb900e2d1f13902c533b0969f8
 
 build_options="docs"
-build_options_default="docs"
 desc_option_docs="Build the man page with pandoc"
 
 libnuspell_package() {

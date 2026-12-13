@@ -47,7 +47,8 @@ make_check=ci-skip
 
 # Package build options
 build_options="lua notify opengl qt rpi smb svg v4l2 vaapi vdpau x265 sndio chromecast"
-build_options_default="lua smb v4l2 x265 sndio chromecast qt"
+# WigNix: no SMB (Windows shares)
+build_options_default="lua v4l2 x265 sndio chromecast qt"
 
 subpackages="libvlc vlc-devel"
 
