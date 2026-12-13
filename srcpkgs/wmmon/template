@@ -1,7 +1,7 @@
 # Template file for 'wmmon'
 pkgname=wmmon
 version=1.4
-revision=1
+revision=2
 build_style=gnu-configure
 hostmakedepends="pkg-config"
 makedepends="libdockapp-devel"
@@ -11,3 +11,8 @@ license="GPL-2.0-or-later"
 homepage="https://www.dockapps.net/wmmon"
 distfiles="http://www.dockapps.net/download/wmmon-${version}.tar.gz"
 checksum=3bbea739d3018b3a68f687e32b45495dc0c4933057a723e4ffdebe4ad92fea09
+
+post_install() {
+	# WigNix: no menu entry; a dock application is started by Window Maker
+	rm ${DESTDIR}/usr/share/applications/wmmon.desktop
+}
