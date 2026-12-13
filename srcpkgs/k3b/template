@@ -2,7 +2,7 @@
 # group=kde-gear
 pkgname=k3b
 version=26.08.1
-revision=1
+revision=2
 build_style=cmake
 configure_args="-DBUILD_TESTING=OFF"
 hostmakedepends="extra-cmake-modules pkg-config qt6-base gettext
@@ -24,6 +24,4 @@ changelog="https://kde.org/announcements/changelogs/gear/${version}/#k3b"
 distfiles="${KDE_SITE}/release-service/${version}/src/${pkgname}-${version}.tar.xz"
 checksum=84ca4a064553587e7c6a93ff9b29a36bf05c07dd08269bea43f1ab5ff92374f3
 
-if [ "$XBPS_WORDSIZE$XBPS_WORDSIZE" = "64$XBPS_TARGET_WORDSIZE" ]; then
-	makedepends+=" qt6-webengine-devel"
-fi
+# WigNix: no Qt WebEngine (only a prettier disk information view uses it).
