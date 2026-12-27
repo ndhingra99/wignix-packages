@@ -153,13 +153,18 @@ replaces="libGL>=10_1<19.2.5_2 libEGL>=10_1<19.2.5_2 libGLES>=10_1<19.2.5_2"
 _gallium_drivers=" -Dgallium-drivers=softpipe"
 _vulkan_drivers=" -Dvulkan-drivers="
 
-# WigNix sandy: the ThinkPad W520 only. HD 3000 (Gen6) takes crocus; the
-# Quadro 2000M (GF106) takes nouveau (GL) and NVK (Vulkan, the WigNix Fermi
-# patches). No AMD, VMware, virgl, D3D12 or ARM drivers are built, and no
-# Intel Vulkan driver: anv and hasvk have nothing for Gen6.
+# WigNix x86_64: the drivers of the three WigNix machines and nothing else.
+# - Mac Pro 6,1: FirePro D300/D500/D700 (Southern Islands) take radeonsi (GL,
+#   VA-API) and radv.
+# - ThinkPad W520: HD 3000 (Gen6) takes crocus; the Quadro 2000M (GF106) takes
+#   nouveau (GL, VA-API) and NVK (Vulkan, the WigNix Fermi patches, which touch
+#   only the Fermi code).
+# - ThinkPad X1 Nano: Iris Xe (Gen12) takes iris (GL) and anv (Vulkan); its
+#   video decode is intel-media-driver, not mesa.
+# No r300/r600, i915, hasvk (Gen7-8), VMware, virgl, D3D12 or ARM drivers.
+_have_amd=yes
 _have_intel=yes
 _have_nv=yes
-# VA-API through nouveau (LIBVA_DRIVER_NAME=nouveau, w520-modifications).
 _have_hwdec=yes
 
 if [ "$_have_llvmpipe" ]; then
@@ -174,7 +179,7 @@ if [ "$_have_amd" ]; then
 	# amd cards can use clover
 	_have_opencl=yes
 	_have_vulkan=yes
-	_gallium_drivers+=",r300,r600,radeonsi"
+	_gallium_drivers+=",radeonsi"
 	_vulkan_drivers+=",amd"
 	subpackages+=" mesa-vulkan-radeon"
 	# transitional dummy packages
@@ -184,7 +189,9 @@ fi
 
 if [ "$_have_intel" ]; then
 	_have_vulkan=yes
-	_gallium_drivers+=",crocus"
+	_gallium_drivers+=",crocus,iris"
+	_vulkan_drivers+=",intel"
+	subpackages+=" mesa-vulkan-intel"
 	# transitional dummy packages
 	subpackages+=" mesa-intel-dri"
 	# iris and anv build their kernels with mesa-clc, which needs these;
@@ -193,6 +200,9 @@ if [ "$_have_intel" ]; then
 	makedepends+=" clang${_llvmver} mesa-libclc
 	 SPIRV-LLVM-Translator${_llvmver}-devel SPIRV-Tools-devel"
 
+	case "$XBPS_TARGET_MACHINE" in
+	x86_64*) configure_args+=" -Dintel-rt=enabled" ;;
+	esac
 fi
 
 if [ "$_have_nv" ]; then

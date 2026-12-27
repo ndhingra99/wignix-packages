@@ -1,4 +1,4 @@
-# Building WigNix sandy
+# Building WigNix x86_64
 
 How to build the package tree of this branch, bring in changes from
 upstream Void, and build the installer disc.
@@ -8,7 +8,7 @@ The update procedure below reads and rewrites this line.
 
 ## Layout
 
-Two checkouts side by side, both on branch `sandy`:
+Two checkouts side by side, both on branch `x86_64`:
 
 ```
 wignix-packages/    this tree: templates, xbps-src
@@ -39,9 +39,9 @@ FIRMWARE.md         the NVIDIA firmware for the live disc
 The scripts write their logs and failure lists to `wignix-mklive/logs/`.
 
 The host is an x86_64 Void system. Packages are built natively for the
-xbps architecture `x86_64_sandy` (`-march=sandybridge`); nothing comes from
-Void's binary repository. `etc/conf` names the repository `sandy`, so
-binaries land in `hostdir/binpkgs/sandy/` (`nonfree/`, `multilib/` below it).
+xbps architecture `x86_64` (`-march=x86-64-v2`); nothing comes from
+Void's binary repository. `etc/conf` names the repository `x86_64`, so
+binaries land in `hostdir/binpkgs/x86_64/` (`nonfree/`, `multilib/` below it).
 
 Not in any repository, to be supplied on the build machine:
 
@@ -50,7 +50,7 @@ Not in any repository, to be supplied on the build machine:
   W520 on the live disc. It is not redistributable; the disc builds and
   works without it. `FIRMWARE.md` in `wignix-mklive` says what it is for
   and how to extract it.
-- `wignix-mklive/keys/wignix-sandy-privkey.pem`, the key the published
+- `wignix-mklive/keys/wignix-privkey.pem`, the key the published
   repository is signed with, and `keys/*.plist`, its public half, which
   the disc trusts. `publish-repo.sh` creates both. Without a plist the
   disc installs from itself only.
@@ -69,32 +69,32 @@ Not in any repository, to be supplied on the build machine:
 
 ## Building the packages
 
-Every command runs in `wignix-packages` and passes `-A x86_64_sandy`.
+Every command runs in `wignix-packages` and passes `-A x86_64`.
 One `xbps-src pkg` per build chroot at a time.
 
 ### The build chroot, first time
 
-There are no `x86_64_sandy` binaries to start from, so the chroot is built
+There are no `x86_64` binaries to start from, so the chroot is built
 from source with the host's compiler, then its packages are rebuilt inside
 it so nothing from the host leaks into what ships:
 
 ```
-./xbps-src -A x86_64_sandy bootstrap
+./xbps-src -A x86_64 bootstrap
 ../wignix-mklive/rebuild-chroot.sh
-cat masterdir-x86_64_sandy/.xbps_chroot_init    # x86_64_sandy
+cat masterdir-x86_64/.xbps_chroot_init    # x86_64
 ```
 
 `rebuild-chroot.sh` builds kernel-libc-headers, glibc, binutils, gmp, mpfr,
 libmpc and gcc with `-f`, then every other package already in the
 repository, and recreates the chroot from the result (`zap`,
-`binary-bootstrap`). With a repository already in `hostdir/binpkgs/sandy`
-only `./xbps-src -A x86_64_sandy binary-bootstrap` is needed. A chroot
+`binary-bootstrap`). With a repository already in `hostdir/binpkgs/x86_64`
+only `./xbps-src -A x86_64 binary-bootstrap` is needed. A chroot
 builds for the architecture written in its `.xbps_chroot_init`, whatever
 `-A` says; check it before using one.
 
 ### The module signing key
 
-`linux-sandy` signs its modules and stops without the key:
+The kernels sign their modules and stop without the key:
 
 ```
 mkdir -p hostdir/keys
@@ -122,7 +122,7 @@ continues; a rerun only builds what is missing. `librewolf` and `helium`
 take hours each; never build two browsers at once.
 
 The 32-bit packages for Steam are built in an i686 chroot (bootstrapped
-from Void's i686 repository) and land in `hostdir/binpkgs/sandy/multilib`:
+from Void's i686 repository) and land in `hostdir/binpkgs/x86_64/multilib`:
 
 ```
 ./build-multilib.sh > logs/build-multilib.log 2>&1
@@ -137,7 +137,7 @@ packages otherwise.
 One package by hand, from `wignix-packages`:
 
 ```
-./xbps-src -A x86_64_sandy pkg <pkg>
+./xbps-src -A x86_64 pkg <pkg>
 ```
 
 Rules:
@@ -146,37 +146,45 @@ Rules:
   `revision=`. `etc/conf` sets `XBPS_PRESERVE_PKGS=yes`, so an existing
   binary at the same version is never rebuilt. `-f` forces one package.
 - After fixing a package that failed as a dependency, run
-  `./xbps-src -A x86_64_sandy clean <pkg>`; otherwise the stale build
+  `./xbps-src -A x86_64 clean <pkg>`; otherwise the stale build
   directory resumes past the step you fixed.
 - A template in a fork-changed state carries upstream's `revision` plus one.
 - A failed build leaves its dependencies installed in the chroot, and a
   later build can pass or fail because of them. When in doubt:
-  `./xbps-src -A x86_64_sandy zap` and `binary-bootstrap`.
-- A bare `x86_64)` in a template's `case "$XBPS_TARGET_MACHINE"` does not
-  match `x86_64_sandy`. Use `x86_64|x86_64_*)`.
+  `./xbps-src -A x86_64 zap` and `binary-bootstrap`.
 
-### Kernel
+### Kernels
 
-`srcpkgs/linux-sandy`: version from kernel.org stable, configuration from
-the allow-list `files/sandy.config`, patches from `wignix-kernel`.
+Each machine has its own kernel package, with its own allow-list config and
+patches, compiled for its CPU (a kernel never runs on the build host, so it
+builds anywhere). The three share a version and so conflict: one per machine.
+
+| kernel | machine | config | out-of-tree modules |
+|---|---|---|---|
+| `linux-sandy` | ThinkPad W520 | `files/sandy.config` | `tp_smapi-modules`, `smi2021-modules` |
+| `linux-ivy` | Mac Pro 6,1 | `files/ivy.config` | `broadcom-wl`, `apfs-modules` |
+| `linux-tiger` | ThinkPad X1 Nano | `files/tiger.config` | none |
 
 ```
 cd ../wignix-mklive
-./kernel-update.sh --check    # template version, newest stable
-./kernel-update.sh
+./kernel-update.sh <machine> --check    # template version, newest stable
+./kernel-update.sh <machine>            # sandy, ivy or tiger (machines/*.sh)
 ```
 
-It downloads the new sources, checks them against kernel.org's signed
-sums, sets `version`, `revision=1` and `checksum` in the template, builds
-`linux-sandy`, raises `revision` of `broadcom-wl`, `tp_smapi-modules`,
-`smi2021-modules` and `apfs-modules` and builds them against the new
-kernel, then boots the kernel in QEMU as a Sandy Bridge CPU. The build
-stops at "patching" when a patch no longer fits, and at configure when an
-allow-list option is dropped.
+It:
+1. downloads the new sources and checks them against kernel.org's signed sums;
+2. sets `version`, `revision=1` and `checksum` in the template;
+3. builds the kernel;
+4. raises `revision` of that machine's module packages and builds them against the new kernel;
+5. boots the kernel in QEMU on that machine's CPU model.
 
-After a change to `files/sandy.config` or a patch only: raise `revision=`,
-`./xbps-src -A x86_64_sandy pkg linux-sandy`, then the four module packages
-the same way.
+The build stops at "patching" when a patch no longer fits, and at configure
+when an allow-list option is dropped. Keep the three kernels on the same
+release.
+
+After a change to a config or a patch only: raise `revision=`,
+`./xbps-src -A x86_64 pkg linux-<machine>`, then its module packages the
+same way.
 
 ## Bringing in upstream changes
 
@@ -254,10 +262,10 @@ file) and rebuild:
   for p in $(git diff --name-only $OLD $NEW -- srcpkgs |
       cut -d/ -f2 | sort -u); do
       [ -f srcpkgs/$p/template ] || continue
-      ls hostdir/binpkgs/sandy/$p-[0-9]*.xbps \
-          hostdir/binpkgs/sandy/nonfree/$p-[0-9]*.xbps \
+      ls hostdir/binpkgs/x86_64/$p-[0-9]*.xbps \
+          hostdir/binpkgs/x86_64/nonfree/$p-[0-9]*.xbps \
           >/dev/null 2>&1 || continue
-      ./xbps-src -A x86_64_sandy pkg $p || echo $p >> failed.txt
+      ./xbps-src -A x86_64 pkg $p || echo $p >> failed.txt
   done
   ```
 
@@ -265,8 +273,8 @@ file) and rebuild:
 - A library whose soname changed needs its dependents rebuilt
   (`revision` plus one each). `../wignix-mklive/check-shlibs.sh` prints
   "<package> <library>" for every library something requires and nothing
-  provides; `XBPS_ARCH=x86_64_sandy xbps-query -i
-  --repository=hostdir/binpkgs/sandy -R -X <libpkg>` lists all dependents
+  provides; `XBPS_ARCH=x86_64 xbps-query -i
+  --repository=hostdir/binpkgs/x86_64 -R -X <libpkg>` lists all dependents
   of one library package.
 - A package that now needs a template this tree does not have fails with
   "template not found". Fetch it from upstream, with its subpackage links:
@@ -298,29 +306,32 @@ package, so it installs without a network. The build host supplies
 the package list). In `wignix-mklive`, after the packages are built:
 
 ```
-./build-iso.sh             # iso/wignix-sandy-<date>.iso
-./build-iso.sh headless    # iso/wignix-sandy-headless-<date>.iso
+./build-iso.sh <machine>            # iso/wignix-<machine>-<date>.iso
+./build-iso.sh <machine> headless   # iso/wignix-<machine>-headless-<date>.iso
 ```
 
+Each machine has its own disc: its kernel, `pkglist.txt` and its
+`machines/<machine>.sh` packages.
+
 It needs no root: it runs `mklive.sh` in a user namespace against
-`../wignix-packages/hostdir/binpkgs/sandy`.
+`../wignix-packages/hostdir/binpkgs/x86_64`.
 
 - The disc must stay under 4.7 GB (a DVD) and the script fails when it is
   over. Name the largest optional packages in `iso-drop.txt`: they leave
   the live system and stay installable from the disc's repository.
-- The `machines.txt` packages ride inside the live system as a small
-  repository; the installer installs the one that matches the machine.
+- The machine package rides inside the live system as a small repository;
+  the installer installs it (it picks the package by DMI).
 - `live-include/` logs `wig` in on the first console and starts X. The
   headless disc adds `live-include-headless/`: no X, sshd on with password
   logins, port 22 open.
-- The live kernel command line is what the Mac Pro 6,1 needs to boot; it
-  is harmless on the W520.
-- The initramfs is zstd, the only compression `linux-sandy` unpacks.
+- The live kernel command line is the machine's `LIVE_CMDLINE` (the Mac
+  Pro's kernel carries its own).
+- The initramfs is zstd, the only compression the kernels unpack.
 
 Write it to a DVD or a USB stick:
 
 ```
-dd if=iso/wignix-sandy-<date>.iso of=/dev/sdX bs=4M conv=fsync
+dd if=iso/wignix-<machine>-<date>.iso of=/dev/sdX bs=4M conv=fsync
 ```
 
 The disc installs to the internal drive with `sudo wignix-installer` from
@@ -328,24 +339,20 @@ the live session.
 
 ## Publishing the repository
 
-Installed machines update from `ssh://repo@wignix.net/sandy`. In
+Every installed machine updates from `ssh://repo@wignix.net/x86_64`. In
 `wignix-mklive`, with both trees committed:
 
 ```
 ./publish-repo.sh
 ```
 
-With the X1 Nano disc in use, publish its list as well:
+It:
+1. stages the closure of `pkglist.txt` and of each machine's packages, one transaction per machine, since the kernels conflict;
+2. puts the corresponding source beside it, under `repo-publish/x86_64/`;
+3. signs that copy with `keys/wignix-privkey.pem` and writes the public half to `keys/` for the next disc;
+4. rsyncs the copy to `publish@wignix.net:x86_64/`.
 
-```
-./publish-repo.sh ../../tiger/wignix-mklive/pkglist.txt
-```
-
-It stages the closure of `pkglist.txt` and `machines.txt` (and of each
-list given) with the corresponding source under `repo-publish/sandy/`, signs that copy with
-`keys/wignix-sandy-privkey.pem`, writes the public half to `keys/` for
-the next disc, and rsyncs the copy to `publish@wignix.net:sandy/`. The
-SSH key of whoever runs it has to be the one given to the server's
+The SSH key of whoever runs it has to be the one given to the server's
 `setup.sh`.
 
 A machine gets access by running `wignix-enroll` once as its user: it
@@ -357,8 +364,8 @@ disc after publishing.
 
 ## Building on a WigNix machine, moving the build
 
-A machine installed from the sandy disc can build every branch: sandy and
-tiger natively, i586 as a cross build. The package list carries what the
+Any WigNix x86_64 machine can build the whole tree natively, and i586 as
+a cross build. The package list carries what the
 tools need (`git`, `base-devel`, `bsdtar`, `rsync`, `squashfs-tools`,
 `xorriso`, `qemu`, `curl`), and the kernel allows the user namespaces
 xbps-src and the image scripts run in. The build user needs an entry in
@@ -375,9 +382,9 @@ chroots are left out and recreated:
 ```
 rsync -aH --exclude='masterdir-*' \
     old:wignix/ ~/wignix/
-cd ~/wignix/sandy/wignix-packages
-./xbps-src -A x86_64_sandy binary-bootstrap
-cat masterdir-x86_64_sandy/.xbps_chroot_init    # x86_64_sandy
+cd ~/wignix/x86_64/wignix-packages
+./xbps-src -A x86_64 binary-bootstrap
+cat masterdir-x86_64/.xbps_chroot_init    # x86_64
 cd ../wignix-mklive
 ./build-all.sh > logs/build-all.log 2>&1
 ```
@@ -392,36 +399,3 @@ either and comes with the copy.
 
 For i586, in `~/wignix/i586/wignix-packages`: `./xbps-src -A x86_64
 binary-bootstrap`, then `build-closure.sh` as usual.
-
-## The X1 Nano (tiger)
-
-The ThinkPad X1 Nano Gen 1 runs the sandy packages unchanged; a Tiger
-Lake CPU has every instruction they use. What it has of its own lives in
-this tree and is published in the same repository:
-
-- `linux-tiger`: the kernel, with its own allow-list
-  (`srcpkgs/linux-tiger/files/tiger.config`) and compiled
-  `-march=tigerlake`. A kernel is never run on the build host, so it
-  builds anywhere. It conflicts with `linux-sandy`.
-- `x1nano-modifications`: the machine package.
-- `intel-media-driver`, `intel-gmmlib`, `alsa-tools`, `python3-alsa`:
-  unchanged Void templates the X1 Nano list needs.
-
-Its disc is built from the `tiger` branch of `wignix-mklive`, checked out
-beside the sandy directory:
-
-```
-wignix/sandy/wignix-packages    this tree
-wignix/tiger/wignix-mklive      pkglist.txt, build-all.sh, build-iso.sh
-wignix/tiger/wignix-kernel      the kernel source the template's patches mirror
-```
-
-```
-cd ../../tiger/wignix-mklive
-./build-all.sh > logs/build-all.log 2>&1    # after the sandy build
-./build-iso.sh
-```
-
-`build-all.sh` there builds its list in this tree; after a sandy build
-that is the kernel and the few packages above. `kernel-update.sh` there
-moves `linux-tiger` to a newer release.

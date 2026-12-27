@@ -1,4 +1,4 @@
-# Maintaining WigNix sandy
+# Maintaining WigNix x86_64
 
 Which packages this branch tracks by itself, where their new versions come
 from, and what the branch changes in packages that come from Void.
@@ -29,10 +29,10 @@ Bump one:
 ```
 sed -i 's/^version=.*/version=<new>/; s/^revision=.*/revision=1/' \
     srcpkgs/<pkg>/template
-./xbps-src -A x86_64_sandy fetch <pkg>     # reports the sha256 mismatch
+./xbps-src -A x86_64 fetch <pkg>     # reports the sha256 mismatch
 sha256sum hostdir/sources/<pkg>-<new>/*
 sed -i 's/^checksum=.*/checksum=<sum>/' srcpkgs/<pkg>/template
-./xbps-src -A x86_64_sandy pkg <pkg>
+./xbps-src -A x86_64 pkg <pkg>
 ```
 
 `xbps-src fetch` installs the package's dependencies first and builds any
@@ -41,8 +41,8 @@ whose template moved. For a large tarball, download it into
 it there.
 
 A patch that no longer applies stops the build at "patching". Refresh it:
-`./xbps-src -A x86_64_sandy extract <pkg>`, edit under
-`masterdir-x86_64_sandy/builddir/`, `diff -u` back into
+`./xbps-src -A x86_64 extract <pkg>`, edit under
+`masterdir-x86_64/builddir/`, `diff -u` back into
 `srcpkgs/<pkg>/patches/`.
 
 | Package(s) | Upstream | Note |
@@ -56,9 +56,9 @@ A patch that no longer applies stops the build at "patching". Refresh it:
 | monero-gui, monero | downloads.getmonero.org `gui/monero-gui-source-v<ver>.tar.bz2` and `cli/monero-source-v<ver>.tar.bz2`; versions on github.com/monero-project releases; sums in getmonero.org/downloads/hashes.txt (compare before building) | both move together; update-check does not read that site |
 | snes9x-gtk | github.com/snes9xgit/snes9x releases; archive tarball `archive/<ver>.tar.gz` | builds the `gtk/` frontend with CMake; `-DUSE_SLANG=OFF` because the archive leaves the glslang and SPIRV-Cross submodules empty; `repository=nonfree` |
 | memtest_vulkan | github.com/GpuZelenograd/memtest_vulkan tags | |
-| tp_smapi-modules | github.com/linux-thinkpad/tp_smapi releases | also rebuilt (`revision+1`) after every linux-sandy |
-| broadcom-wl | dead upstream: Void's `broadcom-wl-dkms` distfile plus patches | only rebuilt (`revision+1`) after every linux-sandy |
-| smi2021-modules, apfs-modules | their templates name the source | rebuilt (`revision+1`) after every linux-sandy |
+| tp_smapi-modules | github.com/linux-thinkpad/tp_smapi releases | also rebuilt (`revision+1`) after every linux-sandy (`kernel-update.sh sandy` does it) |
+| broadcom-wl | dead upstream: Void's `broadcom-wl-dkms` distfile plus patches | only rebuilt (`revision+1`) after every linux-ivy (`kernel-update.sh ivy` does it) |
+| smi2021-modules, apfs-modules | their templates name the source | smi2021 after every linux-sandy, apfs after every linux-ivy (`kernel-update.sh`) |
 | libplist, libusbmuxd, libimobiledevice, usbmuxd, libimobiledevice-glue, libtatsu | github.com/libimobiledevice releases | ahead of Void; move as a set; drop ours once Void passes them |
 | umockdev | github.com/martinpitt/umockdev releases | ahead of Void |
 | libvirt-python3 | pypi.org/project/libvirt-python | must equal `libvirt`'s version: its generator fails on any API the binding does not know. Bump it with the library |
@@ -69,10 +69,9 @@ A patch that no longer applies stops the build at "patching". Refresh it:
 | wmbattery wmbio wmcube wmeyes wmfortune wmhikikomori wmsun wmtimer wmweather+ | dockapps.net and project pages | years between releases |
 | wmtime wmtrash wmwebcam wmspaceweather | github.com/window-maker/dockapps, shared `_commit` | bump the commit in all four |
 | nouveau-firmware | extraction from the NVIDIA 325.15 driver | fixed |
-| linux-sandy | kernel.org stable | `kernel-update.sh` in `wignix-mklive` |
-| linux-tiger | kernel.org stable | `kernel-update.sh` in `wignix-mklive`, branch `tiger`; keep it on the same release as linux-sandy |
+| linux-sandy, linux-ivy, linux-tiger | kernel.org stable | `kernel-update.sh <machine>` in `wignix-mklive`; keep the three on the same release |
 | wignix-installer, wignix-record | the `wignix-installer` and `wignix-record` repositories, `_commit` | |
-| wignix-display, wignix-fan, wignix-vnc, w520-modifications, macpro2013-modifications, x1nano-modifications, sandy-sysctl, wmaker-desktop | this tree (`files/`) | no upstream; `revision+1` on change |
+| wignix-display, wignix-fan, wignix-vnc, w520-modifications, macpro2013-modifications, x1nano-modifications, sandy-sysctl, ivy-sysctl, tiger-sysctl, wmaker-desktop | this tree (`files/`) | no upstream; `revision+1` on change |
 
 ## Void packages this branch changes
 
@@ -90,7 +89,7 @@ git diff <upstream-base> -- srcpkgs/<pkg>    # what ours is, exactly
 |---|---|
 | WindowMaker | the `wignix-*` patches and `fit-usable-area`, `net-wm-icon-bounds`, `randr-geometry`, applied in `LC_ALL=C` name order; the source of truth is the `wignix-windowmaker` repository (one commit per patch; a new patch gets a name that sorts after the others); plus `files/` (root menu, xinitrc, Xresources, tools) and the post_install defaults |
 | mesa | `patches/nvc0-*.patch` (nouveau GL on Fermi), `patches/nvk-*.patch` (NVK on Fermi, under `src/nouveau` only), `r300-vertex-samplers.patch`; sources of truth are the `wignix-mesa` and `wignix-nouveau` repositories; rebuild the i686 package too (multilib) |
-| linux-sandy | `patches/` and the allow-list `files/sandy.config`; the `wignix-kernel` repository holds the same changes as commits on the kernel tree |
+| linux-sandy, linux-ivy, linux-tiger | each has its own `patches/` and allow-list config (`files/sandy.config`, `ivy.config`, `tiger.config`); the `wignix-kernel` repository holds the same changes as commits, one branch per kernel (`sandy`, `ivy`, `tiger`) |
 | kdenlive | `hw-decode-probe.patch`, `files/kdenliverc` |
 | keepassxc | `progressbar-horizontal.patch`, `quick-unlock-off.patch` |
 | xbps | `0001-ssh-transport.patch`, `files/ssh_known_hosts`, the repository URLs in post_install |
@@ -105,11 +104,10 @@ git diff <upstream-base> -- srcpkgs/<pkg>    # what ours is, exactly
 
 **Template-only changes** fall in three families:
 
-- Machine name. A bare `x86_64)` case or a raw `$XBPS_TARGET_MACHINE` used
-  as a triplet does not match `x86_64_sandy`: cargo-bootstrap, gcc, gcc6,
-  gcc11, libreoffice, libwebkit2gtk41, llvm19, llvm19-bootstrap, llvm21,
-  llvm22, qemu, rust-bootstrap, steam, mesa, grub, pciutils, lm_sensors
-  (`${XBPS_TARGET_MACHINE%_sandy}`).
+- Machine name (history). While the trees used their own labels
+  (`x86_64_sandy` and others), templates with a bare `x86_64)` case or a raw
+  `$XBPS_TARGET_MACHINE` as a triplet were widened to `x86_64*)`. The plain
+  `x86_64` label matches them as upstream does.
 - C23. autoconf 2.73 appends `-std=gnu23` to `CC`; packages with K&R
   prototypes or their own `bool` get `-std=gnu17`, or
   `ac_cv_prog_cc_c23=no` when a two-word `$CC` breaks a configure probe:
@@ -131,5 +129,5 @@ Messages worth knowing:
   stale, and an upstream update brings `common/shlibs` along, so bumps
   pass silently. Run `check-shlibs.sh` (in `wignix-mklive`) after the
   builds.
-- `this package cannot be built for x86_64`: `-A x86_64_sandy` was left
+- `this package cannot be built for x86_64`: `-A x86_64` was left
   off.

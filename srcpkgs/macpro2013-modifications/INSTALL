@@ -1,0 +1,11 @@
+# The kernel's built-in command line (linux-ivy) already carries what the
+# Mac Pro 6,1 needs: amdgpu (the default for the SI FirePros once radeon is
+# not built), gpu_recovery, intel_iommu=off and reboot=pci.
+case "${ACTION}" in
+post)
+	# Enable the fan controller in the default runsvdir (what /var/service resolves to).
+	if [ -d etc/runit/runsvdir/default ] && [ ! -e etc/runit/runsvdir/default/pro-fan-ctl ]; then
+		ln -s /etc/sv/pro-fan-ctl etc/runit/runsvdir/default/pro-fan-ctl
+	fi
+	;;
+esac

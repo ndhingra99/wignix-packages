@@ -17,7 +17,7 @@ depends="WindowMaker pcmanfm rxvt-unicode feh mpv greybird-themes gtk-engine-mur
 short_desc="Window Maker desktop: pcmanfm, urxvt, browser and matching GTK/Qt theming"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="Public Domain"
-homepage="https://wignix.net/repo/wignix-core2"
+homepage="https://wignix.net"
 conf_files="
  /etc/xdg/mimeapps.list
  /etc/gtk-2.0/gtkrc

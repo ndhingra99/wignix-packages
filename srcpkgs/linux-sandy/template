@@ -23,6 +23,8 @@ checksum="87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953
 python_version=3
 
 archs="x86_64"
+# One WigNix kernel per machine: they share a version, so they share paths.
+conflicts="linux-ivy>=0 linux-tiger>=0"
 
 nodebug=yes  # -dbg package is generated below manually
 nostrip=yes
@@ -333,6 +335,7 @@ do_install() {
 }
 
 linux-sandy-headers_package() {
+	conflicts="linux-ivy-headers>=0 linux-tiger-headers>=0"
 	preserve=yes
 	nostrip=yes
 	noshlibprovides=yes

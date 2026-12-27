@@ -2,11 +2,11 @@
 pkgname=w520-modifications
 version=1
 revision=7
-depends="tlp mesa-dri mesa-nouveau-dri mesa-vulkan-nouveau mesa-vaapi nouveau-firmware libva-intel-driver libva-utils tp_smapi-modules"
+depends="linux-sandy tlp mesa-dri mesa-nouveau-dri mesa-vulkan-nouveau mesa-vaapi nouveau-firmware libva-intel-driver libva-utils tp_smapi-modules"
 short_desc="ThinkPad W520 tuning: HD3000 + Quadro 2000M (nouveau) Optimus"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="Public Domain"
-homepage="https://wignix.net/repo/wignix-sandy"
+homepage="https://wignix.net"
 
 do_install() {
 	# The tp_smapi hdaps driver has no DMI autoload; wmhdaps and hdapsd need it up.

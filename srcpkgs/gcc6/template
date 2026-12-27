@@ -120,11 +120,12 @@ do_configure() {
 	export CXXFLAGS="${CXXFLAGS//-fno-PIE/}"
 	export LDFLAGS="${LDFLAGS//-no-pie/}"
 
-	# WigNix: GCC 6 predates -march=tigerlake (GCC 10) and builds its own
-	# libraries (libgcc, libgcj) with these flags; give it the newest Intel
-	# target it knows. It is only the bootstrap compiler of the JDK chain.
-	export CFLAGS="${CFLAGS//=tigerlake/=skylake-avx512}"
-	export CXXFLAGS="${CXXFLAGS//=tigerlake/=skylake-avx512}"
+	# WigNix: GCC 6 predates -march=x86-64-v2 (GCC 11) and builds its own
+	# libraries (libgcc, libgcj) with these flags; nehalem is the same
+	# feature set under a name it knows. It is only the bootstrap compiler
+	# of the JDK chain.
+	export CFLAGS="${CFLAGS//=x86-64-v2/=nehalem}"
+	export CXXFLAGS="${CXXFLAGS//=x86-64-v2/=nehalem}"
 
 	_args+=" --build=${_triplet}"
 	_args+=" --program-suffix=-${_majorver}"

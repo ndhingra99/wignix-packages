@@ -3,10 +3,12 @@ pkgname=sandy-sysctl
 version=1
 revision=2
 archs="x86_64"
+# One machine package each; they install the same modules-load.d/kvm.conf.
+conflicts="ivy-sysctl>=0 tiger-sysctl>=0"
 short_desc="Kernel hardening and memory tuning for the ThinkPad W520"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="Public Domain"
-homepage="https://wignix.net/repo/wignix-sandy"
+homepage="https://wignix.net"
 
 do_install() {
 	vinstall ${FILESDIR}/hardening.conf 644 usr/lib/sysctl.d 20-sandy-hardening.conf

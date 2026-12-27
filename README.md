@@ -3,7 +3,7 @@
 The source packages that build WigNix, the Sandy Bridge fork of Void Linux.
 
 A fork of `void-packages`. It targets the real XBPS architecture
-`x86_64_sandy` (Intel Sandy Bridge floor: AVX, AES-NI, no AVX2/BMI/FMA),
+`x86_64` (Intel Sandy Bridge floor: AVX, AES-NI, no AVX2/BMI/FMA),
 ships its own kernel (`linux-sandy`) and builds every package here; there
 is no upstream binary repository.
 
