@@ -15,7 +15,6 @@ do_install() {
 	vinstall ${FILESDIR}/30-synaptics-speed.conf 644 usr/share/X11/xorg.conf.d
 	vinstall ${FILESDIR}/w520-gpu.sh 644 etc/profile.d
 	vinstall ${FILESDIR}/mpv.conf 644 etc/mpv
-	vinstall ${FILESDIR}/w520.sysctl 644 usr/lib/sysctl.d 90-w520.conf
 	vinstall ${FILESDIR}/helium-flags.conf 644 etc/helium/flags.d w520.conf
 	# TLP CPU limits by CPU model (XM: no turbo, 72 %; QM: no turbo); see the script.
 	vinstall ${FILESDIR}/w520-cpu-limits 755 usr/libexec
