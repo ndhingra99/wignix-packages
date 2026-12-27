@@ -2,7 +2,7 @@
 pkgname=sandy-sysctl
 version=1
 revision=2
-archs="x86_64_sandy"
+archs="x86_64"
 short_desc="Kernel hardening and memory tuning for the ThinkPad W520"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="Public Domain"

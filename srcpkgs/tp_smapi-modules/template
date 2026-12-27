@@ -3,7 +3,7 @@
 pkgname=tp_smapi-modules
 version=0.45
 revision=16
-archs="x86_64_sandy"
+archs="x86_64"
 hostmakedepends="kmod clang lld llvm"
 makedepends="linux-sandy-headers"
 short_desc="ThinkPad SMAPI battery control for the W520 family - signed modules"

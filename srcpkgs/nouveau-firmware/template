@@ -4,7 +4,7 @@
 pkgname=nouveau-firmware
 version=325.15
 revision=2
-archs="x86_64_sandy"
+archs="x86_64"
 depends="python3 curl tar gzip gawk"
 python_version=3
 short_desc="Fetches NVIDIA video firmware for nouveau on Fermi (VA-API decode)"
