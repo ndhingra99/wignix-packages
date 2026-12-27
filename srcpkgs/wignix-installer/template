@@ -1,16 +1,16 @@
 # Template file for 'wignix-installer'
 pkgname=wignix-installer
 version=1
-revision=26
+revision=27
 archs="x86_64"
 depends="dialog cryptsetup coreutils util-linux e2fsprogs dosfstools xfsprogs xbps"
 short_desc="Menu-driven installer for this repository"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="BSD-2-Clause"
 homepage="https://github.com/ndhingra99/wignix-installer"
-_commit=815a20b9cef1a9704a6a6aec19eb836335146409
+_commit=e8759ea094916caaf29110bb00e6dff4bf2eda3a
 distfiles="https://github.com/ndhingra99/wignix-installer/archive/${_commit}.tar.gz"
-checksum=bcba5081cc426c5a51421bb5990b1d413d0a32a5e4b2cd0547ba68afc327aa52
+checksum=cf487cccca35cf4c5d9b72bb2c9d68cc2f9e8809f1d5f0a34fb6ea0633d6c44f
 
 do_install() {
 	vbin wignix-installer
