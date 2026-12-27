@@ -4,9 +4,9 @@ pkgname=smi2021-modules
 version=0.1
 revision=3
 _commit=bc7708c8a3c7659a6672bb0776c28eec57b01387
-archs="x86_64_sandy"
+archs="x86_64_ivy"
 hostmakedepends="kmod clang lld llvm"
-makedepends="linux-sandy-headers"
+makedepends="linux-ivy-headers"
 short_desc="Somagic SMI2021 USB video grabber (EasyCAP DC60 clones) - signed module"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="GPL-2.0-or-later, GPL-3.0-or-later"
@@ -26,7 +26,7 @@ do_build() {
 	# Must match the kernel: kCFI hashes, ThinLTO and randstruct all come from clang.
 	make ${makejobs} ARCH=x86_64 LLVM=1 -C /usr/src/kernel-headers-$(_kver) M=$wrksrc \
 		CONFIG_VIDEO_SMI2021=m GIT_VERSION=${_commit:0:7} \
-		KCFLAGS="-O3 -march=sandybridge -mtune=sandybridge" modules
+		KCFLAGS="-O3 -march=ivybridge -mtune=ivybridge" modules
 }
 
 do_install() {

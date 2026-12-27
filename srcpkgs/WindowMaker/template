@@ -12,7 +12,7 @@ makedepends="libXinerama-devel libXrandr-devel libXmu-devel libXpm-devel
  libXft-devel libpng-devel tiff-devel giflib-devel fontconfig-devel
  libexif-devel"
 # The default autostart below launches these dockapps for every user.
-depends="nvm rustup-init wignix-record wmmon wmcube wmbattery wmnd wmclock wmix pcmanfm xscreensaver scrot xprop terminus-font dbus"
+depends="nvm rustup-init wignix-record wmmon wmcube wmnd wmclock wmix pcmanfm xscreensaver scrot xprop terminus-font dbus"
 conf_files="
  /etc/WindowMaker/WindowMaker
  /etc/WindowMaker/WMRootMenu
@@ -74,10 +74,6 @@ post_install() {
 	(sleep 1; wmcube) &
 	(sleep 1; wmnd) &
 	(sleep 1; wmix) &
-	# wmbattery docks only where a battery is fitted (BAT0 or BAT1 present).
-	if grep -qs '^POWER_SUPPLY_PRESENT=1' /sys/class/power_supply/BAT[01]/uevent; then
-		(sleep 2; wmbattery) &
-	fi
 	EOF
 	# slim runs ~/.xinitrc; new users (and root, via the installer) get this one.
 	# It merges the system X resources (urxvt defaults) and then the user's own.

@@ -160,12 +160,12 @@ hook() {
 		fi
 		_pkgver=${pkgname}-32bit-${version}_${revision}
 		_desc="${short_desc} (32bit)"
-		# 32bit packages are consumed by the fork's x86_64_sandy systems.
-		binpkg=${_pkgver}.x86_64_sandy.xbps
+		# 32bit packages are consumed by the fork's x86_64_ivy systems.
+		binpkg=${_pkgver}.x86_64_ivy.xbps
 		PKGDESTDIR="${XBPS_DESTDIR}/${pkgname}-32bit-${version}"
 		# genpkg reads provides from the state file, not from the variable.
 		[ -n "${_provides}" ] && echo "${_provides}" > ${XBPS_STATEDIR}/${pkgname}-32bit-provides
 		[ -n "${_replaces}" ] && export replaces="${_replaces}"
-		genpkg ${repo} x86_64_sandy "${_desc}" ${_pkgver} ${binpkg} -32bit
+		genpkg ${repo} x86_64_ivy "${_desc}" ${_pkgver} ${binpkg} -32bit
 	fi
 }

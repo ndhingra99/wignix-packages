@@ -3,9 +3,9 @@
 pkgname=apfs-modules
 version=0.3.22
 revision=2
-archs="x86_64_sandy"
+archs="x86_64_ivy"
 hostmakedepends="kmod clang lld llvm"
-makedepends="linux-sandy-headers"
+makedepends="linux-ivy-headers"
 short_desc="Apple File System (APFS) driver, read-only by default - signed module"
 maintainer="Neel Dhingra <git@wignix.net>"
 license="GPL-2.0-only"
@@ -26,7 +26,7 @@ do_build() {
 	printf '#define GIT_COMMIT\t"%s"\n' "v${version}" > version.h
 	# Must match the kernel: kCFI hashes, ThinLTO and randstruct all come from clang.
 	make ${makejobs} ARCH=x86_64 LLVM=1 -C /usr/src/kernel-headers-$(_kver) M=$wrksrc \
-		KCFLAGS="-O3 -march=sandybridge -mtune=sandybridge" modules
+		KCFLAGS="-O3 -march=ivybridge -mtune=ivybridge" modules
 }
 
 do_install() {

@@ -1,0 +1,11 @@
+# Ivy Bridge-EP: the Mac Pro 6,1 (Xeon E5 v2). Every package is tuned for it.
+XBPS_TARGET_CFLAGS="-march=ivybridge -mtune=ivybridge"
+XBPS_TARGET_CXXFLAGS="$XBPS_TARGET_CFLAGS"
+XBPS_TARGET_FFLAGS="$XBPS_TARGET_CFLAGS"
+XBPS_TARGET_RUSTFLAGS="-C target-cpu=ivybridge"
+XBPS_TRIPLET="x86_64-unknown-linux-gnu"
+XBPS_RUST_TARGET="${XBPS_TRIPLET}"
+XBPS_ZIG_TARGET="x86_64-linux-gnu"
+XBPS_ZIG_CPU="ivybridge"
+XBPS_LDC_TARGET="x86_64-linux-gnu"
+XBPS_LDC_DFLAGS="-mcpu=ivybridge"
