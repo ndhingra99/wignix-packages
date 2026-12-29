@@ -16,22 +16,25 @@ wignix-mklive/      pkglist.txt, build-closure.sh, mkimg.sh, test-img.sh,
                     publish-repo.sh
 ```
 
-The host is an x86_64 Void system or a WigNix sandy machine. Everything is
-cross-built for the xbps architecture `i586` (`-march=pentium-mmx`: no
-CMOV, no SSE, no PAE); no binary comes from Void's i686 repository. The
-build chroot is Void's plain `x86_64` one, from Void's repository, which
-is why every command passes `-A x86_64`: a sandy machine would otherwise
-look for an `x86_64_sandy` chroot this tree does not have.
+The host is an x86_64 machine with the WigNix x86_64 tree beside this one
+(`../x86_64/`, see its `wignix-mklive/BUILD.md` and `BUILD-ON-MAC.md`).
+Everything is cross-built for the xbps architecture `i586`
+(`-march=pentium-mmx`: no CMOV, no SSE, no PAE). No binary comes from Void:
+the build chroot is an `x86_64` one made from the WigNix x86_64 tree's own
+packages (`wignix-mklive/host-bootstrap.sh`), `etc/xbps.d` lists no remote
+repository, and a dependency missing locally is built from this tree's
+sources. Every command passes `-A x86_64` for that chroot.
 
 Host tools: `git`, `xbps`, `e2fsprogs`, `util-linux`, `bsdtar`; for the
 test, `qemu-system-i386`.
 
 ## Building the packages
 
-Once per checkout, the x86_64 build chroot:
+Once per checkout, the x86_64 build chroot, from the x86_64 tree's packages
+(`X86_64_REPO` names another x86_64 repository):
 
 ```
-./xbps-src -A x86_64 binary-bootstrap
+../wignix-mklive/host-bootstrap.sh
 ```
 
 Then the whole set:
@@ -43,8 +46,11 @@ cd ../wignix-mklive
 
 It builds glibc first and alone (a full build started on an empty repository
 overwrites the cross sysroot's libc halfway), recreates the chroot, then
-builds every entry of `pkglist.txt` with its dependencies. A rerun only
-builds what is missing. Results:
+builds every entry of `pkglist.txt` and of `pkglist-build.txt` with its
+dependencies. `pkglist-build.txt` (written by `wignix-mklive/build-deps.sh`)
+is everything an i586 machine needs to rebuild all of this from the published
+repository, which publishes it too: the repository is self-sustaining. A
+rerun only builds what is missing. Results:
 
 ```
 logs/closure-summary.txt       PASS/FAIL per entry, totals on the last line
@@ -183,8 +189,8 @@ cd ../wignix-mklive && ./build-closure.sh
 ```
 
 - If gcc, glibc, binutils or kernel-libc-headers moved, start clean:
-  remove `hostdir/binpkgs/i586`, run `./xbps-src -A x86_64 zap` and
-  `./xbps-src -A x86_64 binary-bootstrap`, then `build-closure.sh`.
+  remove `hostdir/binpkgs/i586`, run `../wignix-mklive/host-bootstrap.sh
+  --fresh`, then `build-closure.sh`.
 - A package that now needs a template this tree does not have fails with
   "template not found". Fetch it from upstream, with its subpackage links:
 
