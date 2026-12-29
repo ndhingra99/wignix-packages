@@ -1,5 +1,7 @@
 # WigNix packages
 
+> **Deprecated.** This branch (`sandy`, the ThinkPad W520) is history: it is no longer built or published. WigNix for the ThinkPad W520, the Mac Pro 6,1 and the ThinkPad X1 Nano is now one tree, the [`x86_64`](https://github.com/ndhingra99/wignix-packages/tree/x86_64) branch (the default), with each machine's own kernel and machine package in it, published as `ssh://repo@wignix.net/x86_64`. The ThinkPad 770 is the `i586` branch.
+
 The source packages that build WigNix, the Sandy Bridge fork of Void Linux.
 
 A fork of `void-packages`. It targets the real XBPS architecture
