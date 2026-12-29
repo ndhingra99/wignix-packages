@@ -1,0 +1,19 @@
+--- a/lib/download.c
++++ b/lib/download.c
+@@ -145,6 +145,8 @@
+ 			rv = -1;
+ 			goto fetch_file_out;
+ 		}
++		/* A failed stat(2) may still have written the buffer (Rosetta). */
++		memset(&st_tmpfile, 0, sizeof(st_tmpfile));
+ 	}
+ 	/*
+ 	 * Check if we have to refetch a transfer.
+@@ -159,6 +161,7 @@
+ 			rv = -1;
+ 			goto fetch_file_out;
+ 		}
++		memset(&st, 0, sizeof(st));
+ 	}
+ 	if (refetch && !restart) {
+ 		/* fetch the whole file, filename available */
