@@ -17,7 +17,7 @@ pre_configure() {
 do_build() {
 	make ${makejobs} CC=$CC \
 		CFLAGS="$CFLAGS -D_LARGEFILE64_SOURCE -DNO_COROSYNC -DNO_DLM -Wno-error -DSendmail='\"sendmail -t\"'" \
-		BINDIR=/usr/bin LDFLAGS="$LDFLAGS"
+		BINDIR=/usr/bin LDFLAGS="$LDFLAGS" CHECK_RUN_DIR=0
 }
 do_install() {
 	make BINDIR=/usr/bin STRIP= PREFIX=/usr DESTDIR=${DESTDIR} install
