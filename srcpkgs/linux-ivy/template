@@ -1,6 +1,6 @@
 # Template file for 'linux-ivy'
 pkgname=linux-ivy
-version=7.3.7
+version=7.3.11
 revision=1
 short_desc="Trimmed hardened Linux for the Mac Pro 6,1 (${version%.*} stable)"
 maintainer="Neel Dhingra <git@wignix.net>"
@@ -18,7 +18,7 @@ rc*) distfiles="https://git.kernel.org/torvalds/t/linux-${version%.*}-${version#
 esac
 
 checksum="87363c24f10e06321eb362765521094e94471f6bff8bce2d6b3e40f39f004953
- 7a53f55a22c96e36e092bc48b503762825fcb8992c24cae7dc25be5175ead9dc"
+ 7a7aae6b19978e8131960787c1d12beaede28143abb5885ecef5bc9e9104a7ee"
 
 python_version=3
 

@@ -2,7 +2,7 @@
 # Prebuilt and signed here: clients enforce module signatures, so DKMS cannot work.
 pkgname=apfs-modules
 version=0.3.22
-revision=2
+revision=3
 archs="x86_64"
 hostmakedepends="kmod clang lld llvm"
 makedepends="linux-ivy-headers"
