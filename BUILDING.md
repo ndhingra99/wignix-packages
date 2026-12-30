@@ -3,7 +3,7 @@
 How to build the package tree of this branch, bring in changes from
 upstream Void, and build the installer disc.
 
-Upstream base: void-packages `ff65d0f7be2674d13ae8c92d33a8e0abe3dae99e`.
+Upstream base: void-packages `9ed29fb3b3b9e85d51f676fb06ac895be0f08e7f`.
 The update procedure below reads and rewrites this line.
 
 ## Layout
