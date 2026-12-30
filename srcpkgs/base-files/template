@@ -32,6 +32,16 @@ replaces="base-directories>=0"
 system_groups="kvm:24 plugdev:26 usbmon:27 sgx:28"
 
 do_install() {
+	# The FHS directories INSTALL makes, shipped too: a build root installed
+	# without root cannot add INSTALL's system groups, which stops INSTALL
+	# before it makes them (no /run, no /usr/local/include).
+	local d
+	for d in boot etc/modprobe.d etc/modules-load.d etc/skel home mnt opt \
+		media run/lock usr/src usr/local/bin usr/local/sbin \
+		usr/local/include usr/local/lib var/spool var/empty var/log \
+		var/opt var/cache var/lib; do
+		vmkdir "$d"
+	done
 	# Create bin and lib dirs and symlinks.
 	for d in bin lib; do
 		vmkdir "usr/${d}"
