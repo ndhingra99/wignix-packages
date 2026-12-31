@@ -1,7 +1,7 @@
 # Template file for 'python3-Pillow'
 pkgname=python3-Pillow
 version=13.0.0
-revision=1
+revision=2
 build_style=python3-module
 hostmakedepends="python3-setuptools python3-pybind11"
 makedepends="python3-devel libjpeg-turbo-devel libopenjpeg2-devel
@@ -16,6 +16,12 @@ homepage="https://python-pillow.org"
 changelog="https://raw.githubusercontent.com/python-pillow/Pillow/master/CHANGES.rst"
 distfiles="${PYPI_SITE}/p/pillow/pillow-${version}.tar.gz"
 checksum=cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510
+
+pre_build() {
+	# One compile at a time: under Rosetta (x86_64 builds on Apple Silicon)
+	# setup.py's parallel compile deadlocks, every thread waiting on one lock.
+	export MAX_CONCURRENCY=1
+}
 
 post_install() {
 	vlicense LICENSE
