@@ -3,7 +3,7 @@
 # and pkgconf -> muon -> pkgconf.
 pkgname=muon-bootstrap
 version=0.6.0
-revision=1
+revision=2
 bootstrap=yes
 hostmakedepends="samurai"
 depends="samurai"
@@ -21,6 +21,7 @@ do_build() {
 	CFLAGS=-DBOOTSTRAP_NO_SAMU ./bootstrap.sh stage1
 	stage1/muon-bootstrap setup -Dprefix=/usr \
 		-Dman-pages=disabled -Dsamurai=disabled \
+		-Dlibcurl=disabled -Dlibarchive=disabled -Dlibpkgconf=disabled \
 		build
 	samu -C build
 }

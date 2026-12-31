@@ -16,7 +16,12 @@ hostmakedepends="pkgconf"
 checkdepends="kyua"
 makedepends="zlib-devel openssl-devel libarchive-devel"
 # openssh: the repository is reached over ssh:// (patches/0001-ssh-transport.patch).
-depends="ca-certificates xbps-triggers openssh"
+# Not when bootstrapping a build root from source (xbps is one of its
+# packages and openssh is not); the packages built in a root carry it.
+depends="ca-certificates xbps-triggers"
+if [ "$CHROOT_READY" ]; then
+	depends+=" openssh"
+fi
 
 make_dirs="/etc/xbps.d 0755 root root"
 

@@ -5,7 +5,9 @@ revision=1
 bootstrap=yes
 build_style=gnu-configure
 configure_args="--program-prefix=g"
-hostmakedepends="automake gettext"
+if [ "$CHROOT_READY" ]; then
+	hostmakedepends="automake gettext"
+fi
 short_desc="GNU Find Utilities"
 maintainer="Enno Boland <gottox@voidlinux.org>"
 license="GPL-3.0-or-later"
