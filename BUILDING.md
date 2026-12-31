@@ -16,12 +16,13 @@ wignix-mklive/      pkglist.txt, build-closure.sh, mkimg.sh, test-img.sh,
                     publish-repo.sh
 ```
 
-The host is an x86_64 machine with the WigNix x86_64 tree beside this one
-(`../x86_64/`, see its `wignix-mklive/BUILD.md` and `BUILD-ON-MAC.md`).
+The host is any x86_64 machine (on an Apple Silicon Mac, a VM set up by the
+x86_64 tree's `wignix-mklive/mac/setup-vm.sh`; see `BUILD-ON-MAC.md` there).
 Everything is cross-built for the xbps architecture `i586`
 (`-march=pentium-mmx`: no CMOV, no SSE, no PAE). No binary comes from Void:
-the build chroot is an `x86_64` one made from the WigNix x86_64 tree's own
-packages (`wignix-mklive/host-bootstrap.sh`), `etc/xbps.d` lists no remote
+the build chroot is an `x86_64` one made from WigNix's own packages
+(`wignix-mklive/host-bootstrap.sh`: from the x86_64 tree beside this one if
+there is one, otherwise built from source here, once), `etc/xbps.d` lists no remote
 repository, and a dependency missing locally is built from this tree's
 sources. Every command passes `-A x86_64` for that chroot.
 
@@ -30,8 +31,8 @@ test, `qemu-system-i386`.
 
 ## Building the packages
 
-Once per checkout, the x86_64 build chroot, from the x86_64 tree's packages
-(`X86_64_REPO` names another x86_64 repository):
+Once per checkout, the x86_64 build chroot (with no x86_64 tree beside this
+one, it builds base-chroot from source first: a few hours):
 
 ```
 ../wignix-mklive/host-bootstrap.sh
