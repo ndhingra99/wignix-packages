@@ -7,6 +7,9 @@ build_wrksrc=wmtrash
 build_style=gnu-makefile
 hostmakedepends="pkg-config"
 makedepends="gtk+-devel libX11-devel"
+# GTK 2 hands a GdkWindow where gdk_x11_drawable_get_xid wants a GdkDrawable:
+# the same object, but gcc 14 makes the mismatch an error.
+CFLAGS="-Wno-error=incompatible-pointer-types"
 depends="pcmanfm"
 short_desc="Window Maker dockapp for the trash: click to browse, double right-click to empty"
 maintainer="Neel Dhingra <git@wignix.net>"
