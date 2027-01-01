@@ -1,7 +1,7 @@
 # Template file for 'nodejs'
 pkgname=nodejs
 version=24.22.1
-revision=2
+revision=3
 build_style=configure
 configure_args="
  --prefix=/usr
@@ -55,7 +55,9 @@ desc_option_nghttp3="Use system nghttp3"
 desc_option_ngtcp2="Use system ngtcp2"
 desc_option_cares="Enable shared c-ares"
 desc_option_brotli="Enable shared brotli"
-build_options_default="ssl libuv icu nghttp2 nghttp3 ngtcp2 cares brotli"
+# WigNix: Node's own ICU, not the system's: built against ICU 79 (newer than any
+# Node 24 is tested with), V8's gen-regexp-special-case stops on a CHECK.
+build_options_default="ssl libuv nghttp2 nghttp3 ngtcp2 cares brotli"
 
 replaces="iojs>=0 nodejs-lts>=0"
 provides="nodejs-runtime-0_1"
