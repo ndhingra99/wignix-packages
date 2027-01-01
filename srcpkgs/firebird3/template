@@ -5,6 +5,9 @@ revision=2
 _build=0
 _uver=${version//./_}
 build_style=gnu-configure
+# One job at a time: the build runs its own gpre on shared databases in
+# parallel, and under Rosetta one died with a bus error.
+disable_parallel_build=yes
 build_helper="qemu"
 configure_args="--prefix=/usr
  --with-fbbin=/usr/bin
