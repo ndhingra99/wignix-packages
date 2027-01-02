@@ -39,5 +39,6 @@ post_install() {
 	ln -s "../../../lib/tree-sitter" "${DESTDIR}/usr/share/nvim/runtime/parser"
 
 	# WigNix: no menu entry; nvim runs from a terminal
-	rm ${DESTDIR}/usr/share/applications/nvim.desktop
+	rm -f ${DESTDIR}/usr/share/applications/*nvim*.desktop
+	rmdir ${DESTDIR}/usr/share/applications 2>/dev/null || :
 }
