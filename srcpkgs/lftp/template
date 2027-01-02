@@ -1,11 +1,12 @@
 # Template file for 'lftp'
 pkgname=lftp
 version=4.9.2
-revision=3
+revision=4
 build_style=gnu-configure
 configure_args="--with-modules --disable-rpath --without-included-regex
  --with-openssl i_cv_posix_fallocate_works=yes --with-zlib=${XBPS_CROSS_BASE}/usr
- --with-readline=${XBPS_CROSS_BASE}/usr gl_cv_func_signbit=yes"
+ --with-readline=${XBPS_CROSS_BASE}/usr gl_cv_func_signbit=yes
+ ac_cv_need_trio=no"
 hostmakedepends="pkg-config"
 makedepends="zlib-devel ncurses-devel readline-devel openssl-devel
  expat-devel libidn-devel gettext-devel"
@@ -16,4 +17,7 @@ homepage="https://lftp.yar.ru/"
 distfiles="http://lftp.yar.ru/ftp/lftp-${version}.tar.xz"
 checksum=c517c4f4f9c39bd415d7313088a2b1e313b2d386867fe40b7692b83a20f0670d
 lib32disabled=yes
+# ac_cv_need_trio: configure's %lld test program has no #include <stdio.h>,
+# which gcc 14 refuses to compile, so it wrongly asks for the bundled trio
+# printf (whose header it then cannot find); glibc's printf handles %lld.
 conf_files="/etc/lftp.conf"
